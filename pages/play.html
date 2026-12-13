@@ -13,6 +13,7 @@
     <script src="/assets/js/lib/particles.js"></script>
     <script src="/assets/js/colors.js"></script>
     <link rel="stylesheet" href="/assets/css/overlay.css">
+    <script src="/assets/js/workspace-core.js"></script>
     <script src="/assets/js/log.js"></script>
     <script src="/assets/js/cloak.js"></script>
     <link rel="stylesheet" href="/assets/css/mobile.css">
@@ -303,7 +304,19 @@
         const openedFromGamesMenu = urlParams.get('graipOverlay') === '1';
 
         if (gameurl) {
-            gameframe.src = decodeURIComponent(gameurl);
+            const resolved = window.GraipWorkspaceCore && window.GraipWorkspaceCore.resolvePlayTarget
+              ? window.GraipWorkspaceCore.resolvePlayTarget(window.location.href)
+              : null;
+            if (resolved) {
+              gameframe.src = resolved.href;
+            } else {
+              // Unsafe launch target: show an error and do not navigate.
+              gameframe.onerror = null;
+              const err = document.createElement('p');
+              err.textContent = 'This game link is not allowed.';
+              err.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text);font-size:18px;';
+              gameframe.parentElement.appendChild(err);
+            }
             gameframe.focus()
             gameframe.onload = () => {
                 const doc = gameframe.contentDocument

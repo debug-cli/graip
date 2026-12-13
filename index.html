@@ -60,7 +60,6 @@
         const params = window.graipBootParams;
         if (!params.get("launch") && !params.get("settings")) {
             const keep = new URLSearchParams();
-            if (params.get("settings")) keep.set("settings", params.get("settings"));
             if (params.get("section")) keep.set("section", params.get("section"));
             const qs = keep.toString();
             window.location.replace('/start.html' + (qs ? '?' + qs : ''));
@@ -891,6 +890,7 @@
                             if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
                                 openMobileGame(item)
                             } else {
+                                window.GraipLog && window.GraipLog.action("nav", "launch game", { id: item.id || item.name });
                                 window.GraipWorkspace && window.GraipWorkspace.rememberGame(item);
                                 toggleGames()
                                 navTo(`play.html?launch=${encodeURIComponent(item.url)}&graipOverlay=1`)
@@ -1115,7 +1115,7 @@
             window.GraipLog && window.GraipLog.action("nav", `open ${safeTarget}`)
             if (l.includes("home")) {
                 contentFrame.remove();
-                document.querySelector("nav").style.display = "block"
+                document.querySelector("nav").style.display = ""
                 setTimeout(() => {
                     document.querySelector("nav").style.opacity = "1"
                 }, 3)
@@ -1288,6 +1288,7 @@
         }
 
         function toggleGames() {
+            window.GraipLog && window.GraipLog.action("nav", gamesHolder.classList.contains("settings-hidden") ? "games drawer open" : "games drawer close");
             if (gamesHolder.classList.contains("settings-hidden")) {
                 if (appsHolder.classList.contains("settings-shown")) {
                     toggleApps()
@@ -1763,6 +1764,15 @@ window.graipStartFog && window.graipStartFog()
                 e.returnValue = ""
             }
         })
+        // m4-7: if the user cancels the "Confirm before leaving" dialog, reset
+        // the cloak auto-gesture so the next click retries auto about:blank.
+        window.addEventListener("beforeunload", function () {
+            try {
+                if (window.GraipCloak && window.GraipCloak.resetAutoGesture) {
+                    window.GraipCloak.resetAutoGesture()
+                }
+            } catch (_) { /* ignore */ }
+        })
 
         const cursorOn = localStorage.getItem("graip_customCursor") ?? "yes"
         const cursorToggle = document.getElementById("cursor-toggle")
@@ -1810,7 +1820,6 @@ window.graipStartFog && window.graipStartFog()
             const params = window.graipBootParams || new URLSearchParams(window.location.search)
             if (!params.get("launch") && !params.get("settings")) {
                 const keep = new URLSearchParams();
-                if (params.get("settings")) keep.set("settings", params.get("settings"));
                 if (params.get("section")) keep.set("section", params.get("section"));
                 const qs = keep.toString();
                 window.location.href = "/start.html" + (qs ? "?" + qs : "")

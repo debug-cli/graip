@@ -208,9 +208,19 @@
     if (entry.type === "workspace") {
       try {
         const core = global.GraipWorkspaceCore;
-        const value = typeof raw === "string" ? JSON.parse(raw) : raw;
-        return core && JSON.stringify(value).length <= 48000 && core.validate(value)
-          ? { ok: true, value: JSON.stringify(value) } : { ok: false, reason: "invalid workspace preferences" };
+        const imported = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (!core || !core.validate(imported) || JSON.stringify(imported).length > 48000) {
+          return { ok: false, reason: "invalid workspace preferences" };
+        }
+        // M4-3: merge the imported record over the current one so a partial
+        // import (appearance-only) does not wipe notes, tasks, bookmarks, etc.
+        let current = {};
+        try { current = core.parse(global.localStorage.getItem("graip_workspace")); } catch (_) { /* ignore */ }
+        const merged = Object.assign({}, current, imported);
+        if (JSON.stringify(merged).length > 48000) {
+          return { ok: false, reason: "imported preferences are too large to merge" };
+        }
+        return { ok: true, value: JSON.stringify(merged) };
       } catch (_) { return { ok: false, reason: "invalid workspace JSON" }; }
     }
 

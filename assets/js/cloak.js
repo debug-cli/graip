@@ -643,15 +643,24 @@ ${extraCss || ""}
             try { target.addEventListener(type, gesture, { once: true, capture: true }); } catch (_) { /* odd embeddings */ }
           });
         });
-        // A click inside #contentFrame may not reach the shell document; if the
-        // frame is same-origin, listen inside it too.
-        try {
-          const frame = global.document.querySelector("#contentFrame");
-          if (frame && frame.contentWindow && frame.contentWindow.addEventListener) {
+        // A click inside #contentFrame or a viewframe may not reach the shell
+        // document; if the frame is same-origin, listen inside it too.
+        // m4-7: re-attach on each frame load so the listener survives navigation.
+        const attachFrame = (frame) => {
+          try {
+            if (!frame || !frame.contentWindow || !frame.contentWindow.addEventListener) return;
             ["click", "pointerdown", "keydown"].forEach((type) => {
               frame.contentWindow.addEventListener(type, gesture, { once: true, capture: true });
             });
+          } catch (_) { /* cross-origin frame: ignore */ }
+        };
+        try {
+          const frame = global.document.querySelector("#contentFrame");
+          attachFrame(frame);
+          if (frame) {
+            frame.addEventListener("load", () => attachFrame(frame), { once: false });
           }
+          global.document.querySelectorAll(".viewframe").forEach(attachFrame);
         } catch (_) { /* cross-origin frame: ignore */ }
       }
       return false;
@@ -725,6 +734,7 @@ ${extraCss || ""}
     clearReturnPoint,
     installPanicKey,
     autoAboutBlank,
+    resetAutoGesture: () => { autoGesture = false; autoPending = false; },
     isCloaked,
     decoyUrl,
     openAboutBlank,

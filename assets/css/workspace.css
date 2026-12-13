@@ -15,7 +15,8 @@
 .ws-field input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent); }
 .ws-field input[type=range] { accent-color:var(--accent); }
 .ws-dialog [role=listbox] { max-height:45vh; overflow:auto; clear:both; }
-.ws-dialog [role=option] { display:block; width:97%; text-align:left; }
+.ws-dialog [role=option] { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:30px; padding:4px 10px; text-align:left; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace; font-size:13px; border-radius:8px; box-sizing:border-box; }
+.ws-dialog [role=option] .ws-cmd-hint { flex:none; font-size:11px; opacity:.55; }
 .ws-dialog [aria-selected=true] { background:var(--accent); color:var(--bg-5); }
 .ws-setting-group { border-bottom:1px solid var(--border-4); padding:14px 0 24px; }
 .ws-setting-group > h2 { font-size:24px; color:var(--bright-text); margin:0 0 10px; }
@@ -44,7 +45,7 @@ body:has(#homeContent[style*="display: none"]) #ws-background.ws-background-home
 /* Keep the browser toolbar (and its Add bookmark star) above Home content. */
 .browser-buttons,.browser-controls { z-index:2; }
 #homeContent:has(#ws-home) { position:relative; top:auto; left:auto; transform:none; box-sizing:border-box; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:72px 0 48px; margin:0 auto; width:min(900px,calc(100% - 230px)); text-align:center; }
-body:has(> nav.ws-sidebar) #homeContent:has(#ws-home) { margin-left:max(198px,calc((100% - min(900px,calc(100% - 230px)))/2)); }
+body:has(> nav.ws-sidebar) #homeContent:has(#ws-home) { margin-left:0; padding-left:max(198px,calc((100% - min(900px,calc(100% - 230px)))/2)); }
 #homeContent:has(#ws-home) > #ws-home { width:100%; }
 body:not(:has(> nav)) #homeContent:has(#ws-home) { width:min(900px,calc(100% - 32px)); margin:0 auto; padding-top:48px; }
 #homeContent:has(#ws-home) .online-users { position:static; transform:none; display:block; margin:14px auto 0; }
@@ -82,7 +83,7 @@ body:has(.browser-container[style*="opacity: 1"]) #ws-pill { top:auto; bottom:14
   body:has(> nav.ws-sidebar:not([style*="display: none"])) #contentFrame { left:198px; width:calc(100% - 198px); }
   body:has(> nav.ws-rail:not([style*="display: none"])) #contentFrame { left:78px; width:calc(100% - 78px); }
 }
-@media(max-width:900px) { body > nav.ws-sidebar { top:auto; bottom:8px; left:8px; right:8px; width:auto; height:56px; padding:3px; display:flex; } body > nav.ws-sidebar ul { flex-direction:row; overflow:auto; } body > nav.ws-sidebar ul li { flex:none; width:38px !important; } body > nav.ws-sidebar .ws-nav-label { display:none; } #ws-collapse { display:none; } body:has(> nav.ws-sidebar) #homeContent:has(#ws-home), body:has(> nav.ws-rail) #homeContent:has(#ws-home), #homeContent:has(#ws-home) { width:calc(100% - 32px); margin:0 auto 90px; margin-left:0; } .ws-widgets { justify-content:center; } .ws-widget { transform:none !important; } }
+@media(max-width:900px) { body > nav.ws-sidebar { top:auto; bottom:8px; left:8px; right:8px; width:auto; height:56px; padding:3px; display:flex; } body > nav.ws-sidebar ul { flex-direction:row; overflow:auto; } body > nav.ws-sidebar ul li { flex:none; width:38px !important; } body > nav.ws-sidebar .ws-nav-label { display:none; } #ws-collapse { display:none; } body:has(> nav.ws-sidebar) #homeContent:has(#ws-home), body:has(> nav.ws-rail) #homeContent:has(#ws-home), #homeContent:has(#ws-home) { width:calc(100% - 32px); margin:0 auto 90px; margin-left:auto; } .ws-widgets { justify-content:center; } .ws-widget { transform:none !important; } }
 
 #homeContent:has(#ws-home) .searchathome { width:min(500px,100%); margin:auto; }
 #homeContent:has(#ws-home) .searchathome { display:flex; align-items:center; gap:10px; flex:none; padding:0 12px; box-sizing:border-box; }

@@ -51,11 +51,13 @@ if (se === "DuckDuckGo") {
 } else if (se === "Brave") {
   searchE = "https://search.brave.com/search?q=";
 } else {
-  // Custom: use the saved template from the workspace prefs when available.
+  // Custom: the template is applied by nav() via GraipWorkspaceCore.search(),
+  // which replaces %s with the encoded query. searchE stays empty so callers
+  // that use searchE directly fall through to the core search path.
   try {
     const core = window.GraipWorkspaceCore;
     const tpl = core && core.parse(localStorage.getItem("graip_workspace")).searchTemplate;
-    searchE = (typeof tpl === "string" && tpl.includes("%s")) ? tpl.replace("%s", "") : "https://google.com/search?q=";
+    searchE = (typeof tpl === "string" && tpl.includes("%s")) ? "" : "https://google.com/search?q=";
   } catch (_) {
     searchE = "https://google.com/search?q=";
   }
@@ -556,6 +558,19 @@ function nav(i) {
 
   let url = i.trim();
 
+  // m4-3: if the input is already an http(s) URL, pass it through unchanged
+  // before the dot/space search heuristic mangles it.
+  if (/^https?:\/\//i.test(url)) {
+    const cTab = bTabs.find((t) => t.id === aTab);
+    if (!cTab) return;
+    cTab.history.push(url);
+    cTab.url = url;
+    go(url, cTab.id);
+    graipLog.a("tab navigated", { tabId: cTab.id });
+    saveTabSession();
+    return;
+  }
+
   if (!url.includes(".") || url.includes(" ")) {
     url = window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(url, localStorage.getItem("graip_searchEngine") || "Google", window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : searchE + encodeURIComponent(url);
   } else {
@@ -589,11 +604,9 @@ function nav(i) {
  * point of an omnibox), but the *document* URL is rewritten to a path-only value
  * and anything stored is scrubbed by clearBrowserTraces().
  */
-/**
- * Remove Settings deep-link parameters from the address bar once the shell has
- * consumed them, so they do not linger in history or get re-applied on reload.
- */
 function stripSettingsParams() {
+  // Remove Settings deep-link parameters from the address bar once the shell has
+  // consumed them, so they do not linger in history or get re-applied on reload.
   try {
     const here = new URL(window.location.href);
     const keep = new URLSearchParams();
@@ -1290,10 +1303,10 @@ window.addEventListener("pagehide", () => {
     divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);divider.dataset.drag='1';};
     divider.onpointermove=e=>{if(divider.dataset.drag)position(e.clientX/global.innerWidth*100);};
     divider.onpointerup=()=>delete divider.dataset.drag;
-    divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();position(ratio+(e.key==='ArrowLeft'?-2:2));}};
+    divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();graipLog.a('divider resize',{});position(ratio+(e.key==='ArrowLeft'?-2:2));}};
     document.body.appendChild(divider);
   }
-  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), refresh, exitSplit:()=>{split=false;refresh();}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();}, stripSettingsParams };
+  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), refresh, exitSplit:()=>{split=false;refresh();graipLog.a('split off',{});}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();graipLog.a(split?'split on':'split off',{});}, stripSettingsParams };
   global.addEventListener('keydown',e=>{
     if (!(e.ctrlKey||e.metaKey) || !/^[1-9]$/.test(e.key)) return;
     if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
@@ -1311,8 +1324,10 @@ window.addEventListener("pagehide", () => {
       if(!tab.inactiveAt){tab.inactiveAt=Date.now();return;}
       if(Date.now()-tab.inactiveAt<600000)return;
       const frame=frameFor(tab.id); if(!frame)return;
+      if(!tab.url)return; // m4-5: skip empty-URL tabs in the sleep loop
       if(!tab.restoreUrl)tab.restoreUrl=tab.url; // remember real URL before unloading
       tab.sleeping=true;tab.loading=false;frame.onload=null;frame.src='about:blank';scramjetFrames.delete(tab.id);
+      graipLog.a('tab slept',{tabId:tab.id});
     });
     refresh();
   },30000);

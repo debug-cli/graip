@@ -61,8 +61,10 @@ test('bookmarks, tasks and notes are bounded and structurally validated',()=>{
   assert.equal(C.valid('note','a'.repeat(8001)),false);
 });
 test('recents allow only the internal game launcher or http(s)',()=>{
-  assert.equal(C.valid('recents',[{name:'Game',url:'/pages/play.html?launch=game.html'}]),true);
+  assert.equal(C.valid('recents',[{name:'Game',url:'/pages/play.html?launch=/pages/game.html'}]),true);
+  assert.equal(C.valid('recents',[{name:'Game',url:'/pages/play.html?launch=/stores/game/'}]),true);
   assert.equal(C.valid('recents',[{name:'Game',url:'/stores/evil.html'}]),false);
+  assert.equal(C.valid('recents',[{name:'Game',url:'/pages/play.html?launch=game.html'}]),false);
 });
 test('widget positions and navigation order reject unbounded or duplicated entries',()=>{
   assert.equal(C.valid('widgets',{clock:{x:10,y:0,w:240,h:180}}),true);
@@ -102,7 +104,9 @@ test('settings allowlist validates workspace imports and excludes binary image p
   for(const value of [{image:'binary'},{backgroundImage:'data:image/png;base64,aA=='},{masking:7},{presets:[{name:'oops',look:{note:'private'}}]}]) assert.equal(api.sanitize(entry,JSON.stringify(value)).ok,false);
   values.set('graip_workspace',JSON.stringify({glass:true}));
   values.set('graip_backgroundImage','not exported');
-  assert.equal(api.collect().graip_workspace,'{"glass":true}');
+  // M4-3: sanitize merges over current, so collect returns the merged record.
+  const merged=api.collect().graip_workspace;
+  assert.ok(merged.includes('"glass":true'));
   assert.equal(api.collect().graip_backgroundImage,undefined);
 });
 test('about blank remains gesture-driven and uses configured panic destination',()=>{
@@ -118,7 +122,7 @@ function tabsHarness(mode='On',memory=4) {
   const frames=new Map([1,2,3].map(id=>[id,{src:'https://example.com',onload:()=>{},classList:{remove(){},add(){}},style:{removeProperty(){}}}]));
   const body={appendChild(){}};
   const document={body,getElementById:()=>null,querySelectorAll:()=>[],querySelector:s=>{const m=s.match(/data-frame-id="(\d+)"/);return m?frames.get(Number(m[1])):null;}};
-  const context=vm.createContext({document,navigator:{deviceMemory:memory},localStorage:{getItem:()=>JSON.stringify({sleep:mode})},Date,Map,Number,Math});
+  const context=vm.createContext({document,navigator:{deviceMemory:memory},localStorage:{getItem:()=>JSON.stringify({sleep:mode})},Date,Map,Number,Math,graipLog:{a:()=>{}}});
   context.window=context;context.GraipWorkspaceCore=C;
   context.addEventListener=(name,fn)=>{if(name==='keydown')key=fn;};
   context.setInterval=fn=>{interval=fn;};
@@ -269,7 +273,7 @@ test('m12-4: notes textarea enforces the storage limit in the UI',()=>{
 test('m12-6/m3-3: palette guards empty results and stacked dialogs',()=>{
   const js=read('assets/js/workspace.js');
   assert.ok(js.includes("if(!results.length) return;"));
-  assert.ok(js.includes("if($('dialog.ws-dialog[open]'))return;e.preventDefault();palette();"));
+  assert.ok(js.includes("if($('dialog.ws-dialog[open]'))return;e.preventDefault();palette('keyboard');"));
 });
 test('M12-1: sidebar reserves space for full-screen pages',()=>{
   const css=read('assets/css/workspace.css');
@@ -306,7 +310,7 @@ test('B3-1: renderGames unwraps shuffle and opens suggested games via play()',()
   // The shuffle wrapper {g,n} must be mapped back to the game object before use.
   assert.ok(js.includes(".map(x=>x.g)"));
   // Suggested (non-recent) games must call play(g), not openPage(url).
-  assert.ok(js.includes("useRecent?openPage(g.url.replace('/pages/','')):play(g)"));
+  assert.ok(js.includes("useRecent&&!direct?openPage(g.url.replace('/pages/','')):play(g)"));
   assert.ok(!js.includes("games.forEach(g=>button(g.name,()=>openPage(g.url.replace('/pages/','')),row))"));
 });
 test('CR-1: recents reject javascript: launch targets after decoding',()=>{
@@ -315,7 +319,7 @@ test('CR-1: recents reject javascript: launch targets after decoding',()=>{
   assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=data:text/html,<script>'}]),false);
   assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=https://example.com/game'}]),true);
   assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=/stores/game/'}]),true);
-  assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=game.html'}]),true);
+  assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=/pages/game.html'}]),true);
 });
 test('CR-2: save merges over storage instead of writing a stale copy',()=>{
   const js=read('assets/js/workspace.js');
@@ -325,7 +329,7 @@ test('CR-2: save merges over storage instead of writing a stale copy',()=>{
 });
 test('CR-3: mobile home margin reset beats the desktop sidebar offset',()=>{
   const css=read('assets/css/workspace.css');
-  assert.match(css,/@media\(max-width:900px\)[\s\S]*body:has\(> nav\.ws-sidebar\) #homeContent:has\(#ws-home\)[\s\S]*margin-left:0/);
+  assert.match(css,/@media\(max-width:900px\)[\s\S]*body:has\(> nav\.ws-sidebar\) #homeContent:has\(#ws-home\)[\s\S]*margin-left:auto/);
 });
 test('CR-4: search preview guards blocked storage',()=>{
   const js=read('assets/js/workspace.js');
@@ -340,7 +344,7 @@ test('CR-6: search engines map Ecosia, Wikipedia and Custom to their own URLs',(
   const js=read('assets/js/browserfunctions.js');
   assert.ok(js.includes('se === "Ecosia"'));
   assert.ok(js.includes('se === "Wikipedia"'));
-  assert.ok(js.includes('Custom: use the saved template'));
+  assert.ok(js.includes('Custom: the template is applied by nav()'));
   assert.ok(js.includes('Ecosia: "https://www.ecosia.org/search?q="'));
   assert.ok(js.includes('Wikipedia: "https://en.wikipedia.org/w/index.php?search="'));
 });
@@ -372,7 +376,7 @@ test('m3-2: standalone newtab loads the game catalog',()=>{
 test('m3-4: decoy redirect forwards only settings and section',()=>{
   const html=read('index.html');
   const block=html.slice(html.indexOf('if (!params.get("launch") && !params.get("settings")) {'),html.indexOf('</script>',html.indexOf('if (!params.get("launch") && !params.get("settings")) {')));
-  assert.ok(block.includes('keep.set("settings"'));
+  assert.ok(!block.includes('keep.set("settings"'));
   assert.ok(block.includes('keep.set("section"'));
   assert.ok(!block.includes('window.location.search'));
 });
@@ -396,4 +400,168 @@ test('m3-9: AGENTS.md cache table matches SHELL_CACHE',()=>{
 test('m3-12: browser toolbar stays above Home content for the bookmark star',()=>{
   const css=read('assets/css/workspace.css');
   assert.match(css,/\.browser-buttons,\.browser-controls \{ z-index:2; \}/);
+});
+
+test('B4-1: resolvePlayTarget rejects double-encoded, whitespace, backslash and non-http targets',()=>{
+  const {api}=vm.runInNewContext(read('assets/js/workspace-core.js')+'\n({api:GraipWorkspaceCore})',{URL});
+  // Double-encoded javascript:
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=javascript%253Aalert(1)'}]),false);
+  // Leading space before javascript:
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=%20javascript:alert(1)'}]),false);
+  // %0a newline
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=%0ajavascript:alert(1)'}]),false);
+  // Backslash protocol-relative
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=/\\evil.com'}]),false);
+  // data: URI
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=data:text/html,<script>'}]),false);
+  // vbscript:
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=vbscript:msgbox(1)'}]),false);
+  // Mixed case JAVASCRIPT:
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=JAVASCRIPT:alert(1)'}]),false);
+  // Valid: http(s) external
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=https://example.com/game'}]),true);
+  // Valid: same-origin game path
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=/pages/minesweeper.html'}]),true);
+  assert.equal(api.valid('recents',[{name:'x',url:'/pages/play.html?launch=/stores/game/'}]),true);
+  // resolvePlayTarget returns a URL object for valid targets
+  const resolved = api.resolvePlayTarget('/pages/play.html?launch=/pages/game.html');
+  assert.ok(resolved && resolved.href.includes('/pages/game.html'));
+});
+test('B4-1: play.html loads workspace-core and uses resolvePlayTarget',()=>{
+  const html=read('pages/play.html');
+  assert.ok(html.includes('/assets/js/workspace-core.js'));
+  assert.ok(html.includes('resolvePlayTarget'));
+  assert.ok(html.includes('This game link is not allowed.'));
+});
+test('M4-2: log.js clicks inside data-log-private use (private) and never read innerText',()=>{
+  const js=read('assets/js/log.js');
+  assert.ok(js.includes("target.closest(\"[data-log-private]\")"));
+  assert.ok(js.includes("log(\"debug\", \"ui\", `clicked ${tag} (private)`)"));
+  assert.ok(js.includes('target.getAttribute("data-log-label")'));
+});
+test('M4-2: workspace marks todo, notes, bookmarks as private with neutral labels',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("'data-log-private':'true'"));
+  assert.ok(js.includes("data-log-label','add task'"));
+  assert.ok(js.includes("data-log-label','delete task'"));
+  assert.ok(js.includes("data-log-label','remove bookmark'"));
+  assert.ok(js.includes("data-log-label','delete preset'"));
+});
+test('M4-3: update() re-reads storage before applying list mutations',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes('function update(key, fn)'));
+  assert.ok(js.includes("Array.isArray(latest[key]) ? latest[key] : []"));
+});
+test('M4-3: settings-io merges imported workspace over current record',()=>{
+  const js=read('assets/js/settings-io.js');
+  assert.ok(js.includes('Object.assign({}, current, imported)'));
+});
+test('M4-4: workspace has explicit GraipLog action calls for key features',()=>{
+  const js=read('assets/js/workspace.js');
+  const calls=['palette open','palette run','tour start','tour step','tour done','widget move','widget resize','appearance set','preset save','preset apply','preset delete','font set','appearance export','appearance import','sidebar collapse','task toggle','task delete','bookmark add'];
+  for(const c of calls) assert.ok(js.includes("'"+c+"'"), 'missing: '+c);
+});
+test('M4-4: browserfunctions logs tab sleep, wake, split toggle and divider resize',()=>{
+  const js=read('assets/js/browserfunctions.js');
+  assert.ok(js.includes("graipLog.a('tab slept'"));
+  assert.ok(js.includes("graipLog.a(split?'split on':'split off'"));
+  assert.ok(js.includes("graipLog.a('divider resize'"));
+});
+test('M4-4: newtab logs search submission',()=>{
+  const html=read('newtab.html');
+  assert.ok(html.includes("GraipLog.action('newtab', 'search submitted'"));
+});
+test('M4-5: log.js forwards frame entries to top and merges persist by seq',()=>{
+  const js=read('assets/js/log.js');
+  assert.ok(js.includes('global.top.GraipLog'));
+  assert.ok(js.includes('BroadcastChannel'));
+  assert.ok(js.includes('bySeq'));
+});
+test('M4-5: index.html logs toggleGames and openGame',()=>{
+  const html=read('index.html');
+  assert.ok(html.includes('games drawer open'));
+  assert.ok(html.includes('games drawer close'));
+  assert.ok(html.includes('launch game'));
+});
+test('PALETTE: compact monospace list with hints and Escape closes',()=>{
+  const css=read('assets/css/workspace.css');
+  assert.ok(css.includes('ui-monospace'));
+  assert.ok(css.includes('.ws-cmd-hint'));
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("e.key==='Escape'"));
+  assert.ok(js.includes("box.addEventListener('keydown'"));
+});
+test('m4-1: mobile home uses margin-left:auto not margin-left:0',()=>{
+  const css=read('assets/css/workspace.css');
+  assert.match(css,/@media\(max-width:900px\)[\s\S]*margin:0 auto 90px; margin-left:auto/);
+});
+test('m4-2: embed and browser-minimum use GraipWorkspaceCore.search for rSearch',()=>{
+  const embed=read('pages/embed.html');
+  assert.ok(embed.includes('GraipWorkspaceCore.search'));
+  const bm=read('pages/browser-minimum.html');
+  assert.ok(bm.includes('GraipWorkspaceCore.search'));
+});
+test('m4-3: nav() passes through http(s) URLs unchanged',()=>{
+  const js=read('assets/js/browserfunctions.js');
+  assert.ok(js.includes('/^https?:\\/\\//i.test(url)'));
+});
+test('m4-4: newtab uses parent.nav before direct navigation',()=>{
+  const html=read('newtab.html');
+  assert.ok(html.includes('parent.nav(query)'));
+});
+test('m4-5: sleep loop skips empty-URL tabs',()=>{
+  const js=read('assets/js/browserfunctions.js');
+  assert.ok(js.includes('if(!tab.url)return;'));
+});
+test('m4-6: applyAppearance mirrors colors.js font rule',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes('ws-page-font'));
+  assert.ok(js.includes("wsFontStyle.textContent"));
+});
+test('m4-7: cloak re-attaches frame listeners on load and exposes resetAutoGesture',()=>{
+  const js=read('assets/js/cloak.js');
+  assert.ok(js.includes('frame.addEventListener("load"'));
+  assert.ok(js.includes('resetAutoGesture'));
+});
+test('m4-8: presets reject unknown keys',()=>{
+  const {api}=vm.runInNewContext(read('assets/js/workspace-core.js')+'\n({api:GraipWorkspaceCore})',{URL});
+  assert.equal(api.valid('presets',[{name:'x',look:{},extra:1}]),false);
+  assert.equal(api.valid('presets',[{name:'x',look:{}}]),true);
+});
+test('m4-9: play() opens pinned /pages/x.html games directly',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("/^\\/pages\\/[a-z-]+\\.html$/"));
+});
+test('m4-11: bookmarks dialog has an Add bookmark form',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("placeholder:'Name'"));
+  assert.ok(js.includes("placeholder:'https://…'"));
+});
+test('m4-13: hero uses padding-left for sidebar offset, not margin-left',()=>{
+  const css=read('assets/css/workspace.css');
+  assert.match(css,/body:has\(> nav\.ws-sidebar\) #homeContent:has\(#ws-home\) \{ margin-left:0; padding-left:max/);
+});
+test('n4-2: stripSettingsParams has no orphan JSDoc',()=>{
+  const js=read('assets/js/browserfunctions.js');
+  // The JSDoc for scrubDocumentUrl should be followed by scrubDocumentUrl, not stripSettingsParams
+  assert.ok(js.includes('clearBrowserTraces().\n */\nfunction stripSettingsParams()'));
+});
+test('n4-3: decoy redirect does not set settings inside the guard',()=>{
+  const html=read('index.html');
+  const block=html.slice(html.indexOf('if (!params.get("launch") && !params.get("settings")) {'),html.indexOf('</script>',html.indexOf('if (!params.get("launch") && !params.get("settings")) {')));
+  assert.ok(!block.includes('keep.set("settings"'));
+});
+test('n4-4: navTo home sets display="" not "block"',()=>{
+  const html=read('index.html');
+  assert.ok(html.includes('document.querySelector("nav").style.display = ""'));
+});
+test('n4-5: palette focuses input on open and has Escape handler',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes('draw(); query.focus();'));
+  assert.ok(js.includes("e.key==='Escape'"));
+});
+test('n4-9: log.js does not log wasm blobs and dedupes sw configured',()=>{
+  const js=read('assets/js/log.js');
+  assert.ok(js.includes('looksBinary'));
+  assert.ok(js.includes('if (!state.swConfigured) api.configureServiceWorker();'));
 });
