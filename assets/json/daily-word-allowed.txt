@@ -1,3 +1,4 @@
+# Source: ENABLE five-letter words from dolph/dictionary/enable1.txt; public domain.
 aahed
 aalii
 aargh

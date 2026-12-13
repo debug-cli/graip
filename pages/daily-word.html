@@ -34,6 +34,7 @@
         .word-key-row { display: flex; justify-content: center; gap: 5px; }
         .word-key { box-sizing: border-box; flex: 0 0 40px; min-width: 40px; min-height: 44px; padding: 4px 5px; border: 1px solid var(--border-3); border-radius: 8px; color: var(--bright-text); background: var(--bg-2); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
         .word-key[data-wide="true"] { flex-basis: 104px; font-size: 12px; }
+        .word-share-legend { margin: 0 auto 10px; color: var(--text); font-size: 13px; }
         .word-key.is-correct { background: color-mix(in srgb, var(--accent-2) 74%, var(--bg-3)); }
         .word-key.is-present { background: color-mix(in srgb, var(--accent) 70%, var(--bg-3)); }
         .word-key.is-absent { color: var(--text); background: var(--bg-5, var(--bg)); }
@@ -44,8 +45,8 @@
         @media (max-width: 420px) {
             body { padding: 12px 8px 24px; }
             .word-key-row { gap: 3px; }
-            .word-key { min-height: 42px; padding: 3px; font-size: 13px; }
-            .word-key[data-wide="true"] { font-size: 10px; }
+            .word-key { flex: 1 1 0; min-width: 0; min-height: 42px; padding: 3px; font-size: 13px; }
+            .word-key[data-wide="true"] { flex: 1.7 1 0; flex-basis: auto; font-size: 10px; }
         }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } }
         .framed body { padding-top: 72px; }
@@ -67,7 +68,8 @@
         <div id="word-keyboard" class="word-keyboard" aria-label="On-screen keyboard"></div>
         <button type="button" id="word-share" class="word-share" disabled>Share result</button>
         <label for="word-share-result" id="word-share-label" hidden>Copy this emoji grid</label>
-        <textarea id="word-share-result" class="word-share-result" readonly hidden></textarea>
+            <textarea id="word-share-result" class="word-share-result" readonly hidden></textarea>
+            <p class="word-share-legend">🟩 = right spot; 🟨 = in the word, wrong spot.</p>
     </main>
 </body>
 </html>

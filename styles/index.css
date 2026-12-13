@@ -2356,91 +2356,6 @@ span.online-count {
     .games-wrapper > .games-container { gap: 8px; }
 }
 
-/* Shared launcher layout: use the same flex-wrapped tile row for Apps and Games.
-   Explicit sizing prevents game cards' intrinsic image dimensions from collapsing
-   row spacing or pushing the flex items out of the centered panel. */
-@media (max-width: 900px) {
-    .apps-wrapper,
-    .games-wrapper {
-        left: 50% !important;
-        right: auto !important;
-        align-items: stretch !important;
-        justify-content: flex-start;
-    }
-
-    .apps-wrapper.settings-hidden,
-    .games-wrapper.settings-hidden {
-        transform: translate(-50%, -50%) scale(.9) !important;
-    }
-
-    .apps-wrapper.settings-shown,
-    .games-wrapper.settings-shown {
-        transform: translate(-50%, -50%) scale(1) !important;
-    }
-
-    .apps-wrapper > .launcher-search,
-    .games-wrapper > .launcher-search {
-        align-self: stretch !important;
-        flex-basis: auto;
-        height: 42px !important;
-        max-width: 100% !important;
-    }
-
-    .apps-wrapper > .launcher-grid,
-    .games-wrapper > .launcher-grid {
-        display: flex !important;
-        flex-flow: row wrap;
-        align-self: stretch !important;
-        align-content: flex-start;
-        justify-content: flex-start;
-        min-width: 100% !important;
-        max-width: 100% !important;
-        margin-inline: 0 !important;
-        gap: 12px;
-    }
-
-    .launcher-grid > .app {
-        box-sizing: border-box;
-        flex: 0 0 calc((100% - 36px) / 4) !important;
-        width: calc((100% - 36px) / 4) !important;
-        height: auto !important;
-        min-width: 0;
-        min-height: 0;
-        aspect-ratio: 1;
-        margin: 0 !important;
-    }
-}
-
-@media (max-width: 640px) {
-    .apps-wrapper > .apps-container,
-    .games-wrapper > .games-container { column-gap: 12px; row-gap: 12px; }
-
-    .apps-wrapper > .launcher-search,
-    .games-wrapper > .launcher-search { height: 40px !important; }
-
-    /* Fit the Special Thanks panel to its content rather than leaving a blank
-       lower half on phones; the list still scrolls if it grows beyond the cap. */
-    .partners-wrapper {
-        box-sizing: border-box;
-        height: auto;
-        min-height: 0;
-        max-height: 70vh;
-        padding: 12px;
-    }
-
-    .special-thanks-grid {
-        box-sizing: border-box;
-        height: auto;
-        max-height: calc(70vh - 70px);
-        align-content: start;
-        overflow-y: auto;
-    }
-}
-
-@media (max-height: 500px) and (orientation: landscape) and (max-width: 640px) {
-    .partners-wrapper { height: auto; max-height: 88vh; }
-    .special-thanks-grid { height: auto; max-height: calc(88vh - 62px); }
-}
 /* Games drawer extensions use the active theme palette and keep controls reachable. */
 .games-wrapper > .games-drawer-controls {
     position: absolute;
@@ -2540,4 +2455,90 @@ span.online-count {
     .games-wrapper > .games-empty-state { inset: 55% 12px auto; }
     .game-launch-card .game-favorite-toggle { top: 4px; right: 4px; width: 40px; height: 40px; font-size: 21px; }
     .game-launch-card .bg-img.app-image-missing { font-size: clamp(30px, 11vw, 64px); }
+}
+
+/* Shared launcher layout: use the same flex-wrapped tile row for Apps and Games.
+   Explicit sizing prevents game cards' intrinsic image dimensions from collapsing
+   row spacing or pushing the flex items out of the centered panel. */
+@media (max-width: 900px) {
+    .apps-wrapper,
+    .games-wrapper {
+        left: 50% !important;
+        right: auto !important;
+        align-items: stretch !important;
+        justify-content: flex-start;
+    }
+
+    .apps-wrapper.settings-hidden,
+    .games-wrapper.settings-hidden {
+        transform: translate(-50%, -50%) scale(.9) !important;
+    }
+
+    .apps-wrapper.settings-shown,
+    .games-wrapper.settings-shown {
+        transform: translate(-50%, -50%) scale(1) !important;
+    }
+
+    .apps-wrapper > .launcher-search,
+    .games-wrapper > .launcher-search {
+        align-self: stretch !important;
+        flex-basis: auto;
+        height: 42px !important;
+        max-width: 100% !important;
+    }
+
+    .apps-wrapper > .launcher-grid,
+    .games-wrapper > .launcher-grid {
+        display: flex !important;
+        flex-flow: row wrap;
+        align-self: stretch !important;
+        align-content: flex-start;
+        justify-content: flex-start;
+        min-width: 100% !important;
+        max-width: 100% !important;
+        margin-inline: 0 !important;
+        gap: 12px;
+    }
+
+    .launcher-grid > .app {
+        box-sizing: border-box;
+        flex: 0 0 calc((100% - 36px) / 4) !important;
+        width: calc((100% - 36px) / 4) !important;
+        height: auto !important;
+        min-width: 0;
+        min-height: 0;
+        aspect-ratio: 1;
+        margin: 0 !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .apps-wrapper > .apps-container,
+    .games-wrapper > .games-container { column-gap: 12px; row-gap: 12px; }
+
+    .apps-wrapper > .launcher-search,
+    .games-wrapper > .launcher-search { height: 40px !important; }
+
+    /* Fit the Special Thanks panel to its content rather than leaving a blank
+       lower half on phones; the list still scrolls if it grows beyond the cap. */
+    .partners-wrapper {
+        box-sizing: border-box;
+        height: auto;
+        min-height: 0;
+        max-height: 70vh;
+        padding: 12px;
+    }
+
+    .special-thanks-grid {
+        box-sizing: border-box;
+        height: auto;
+        max-height: calc(70vh - 70px);
+        align-content: start;
+        overflow-y: auto;
+    }
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (max-width: 640px) {
+    .partners-wrapper { height: auto; max-height: 88vh; }
+    .special-thanks-grid { height: auto; max-height: calc(88vh - 62px); }
 }

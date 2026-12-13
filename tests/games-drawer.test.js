@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { filterGames, readList, writeList } = require("../assets/js/games-drawer.js");
+const { filterGames, readList, writeList, gameKeyFor } = require("../assets/js/games-drawer.js");
 
 test("game views filter case-insensitively and preserve favorites/recent selections", () => {
   const games = [
@@ -15,6 +15,41 @@ test("game views filter case-insensitively and preserve favorites/recent selecti
   assert.deepEqual(filterGames(games, "", "favorites", ["game:word quest"], []).map((game) => game.name), ["Word Quest"]);
   assert.deepEqual(filterGames(games, "", "recent", [], ["game:tile match"]).map((game) => game.name), ["Tile Match"]);
   assert.deepEqual(filterGames(games, "missing", "all", [], []), []);
+});
+
+test("same-name games use their URL identities for favorites and recents", () => {
+  const first = gameKeyFor({ name: "Cut the Rope", url: "/play/cut-rope.html" });
+  const second = gameKeyFor({ name: "Cut the Rope", url: "/play/cut-rope-time.html" });
+  assert.notEqual(first, second);
+  assert.equal(gameKeyFor({ pinnedId: "solo-minesweeper", name: "Minesweeper" }), "pinned:solo-minesweeper");
+});
+
+test("the default catalog renders 97 games plus two unique pinned tiles", () => {
+  const root = path.join(__dirname, "..");
+  const catalog = JSON.parse(fs.readFileSync(path.join(root, "assets/json/classplay.json"), "utf8"));
+  const drawer = fs.readFileSync(path.join(root, "assets/js/games-drawer.js"), "utf8");
+  const shell = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.equal(catalog.length, 97);
+  assert.match(drawer, /tile\.dataset\.graipGameUrl === pinnedUrl/);
+  assert.equal((drawer.match(/id: "solo-(?:minesweeper|daily-word)"/g) || []).length, 2);
+  assert.ok(shell.indexOf("document.dispatchEvent(new CustomEvent(\"graipGamesReady\"") > shell.indexOf("aCont.appendChild(newAppContainer)"));
+});
+
+test("drawer controls expose a linked tablist and tabpanel", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "assets/js/games-drawer.js"), "utf8");
+  assert.match(source, /tabGroup\.setAttribute\("role", "tablist"\)/);
+  assert.match(source, /button\.setAttribute\("role", "tab"\)/);
+  assert.match(source, /button\.setAttribute\("aria-controls", "games-panel"\)/);
+  assert.match(source, /container\.setAttribute\("role", "tabpanel"\)/);
+  assert.match(source, /container\.setAttribute\("aria-labelledby", button\.id\)/);
+  assert.doesNotMatch(source, /settings-hidden.*toggleGames/);
+});
+
+test("keyboard launch activation bubbles through the recent-games click delegate", () => {
+  const shell = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const drawer = fs.readFileSync(path.join(__dirname, "..", "assets/js/games-drawer.js"), "utf8");
+  assert.match(shell, /newAppContainer\.click\(\)/);
+  assert.match(drawer, /document\.addEventListener\("click", \(event\) => \{[\s\S]*?rememberRecent\(gameKey\(tile\)\)/);
 });
 
 test("favorite and recent storage tolerate corrupt or unavailable values", () => {
@@ -43,6 +78,11 @@ test("drawer initialization is lazy and observer-owned text updates are idempote
   assert.match(source, /get pinned\(\) \{ return pinned\.slice\(\); \}/);
   assert.match(source, /GraipWorkspace\.rememberGame/);
   assert.match(source, /event\.defaultPrevented[\s\S]*?!gamesRoot\.classList\.contains\("settings-shown"\)/);
+});
+
+test("drawer stylesheet lives with the launcher layout section", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "styles/index.css"), "utf8");
+  assert.ok(css.indexOf("/* Games drawer extensions") < css.indexOf("/* Shared launcher layout"));
 });
 
 test("solo games are pinned into the library and resolve to real pages", () => {

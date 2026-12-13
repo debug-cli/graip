@@ -1,4 +1,4 @@
-(async function (root) {
+(function (root) {
   "use strict";
   if (!root.document || !root.GraipSoloGames) return;
   const document = root.document;
@@ -12,18 +12,13 @@
   const dateEl = document.getElementById("word-date");
   const backButton = document.getElementById("word-back");
   if (!grid || !keyboard || !message || !shareButton || !shareOutput || !shareLabel || !dateEl) return;
-  try {
-    const response = await root.fetch("/assets/json/daily-word-allowed.txt", { cache: "force-cache" });
-    if (!response.ok) throw new Error("Word list unavailable");
-    logic.setAllowedGuesses((await response.text()).trim().split(/\s+/));
-  } catch (_) { logic.setAllowedGuesses([]); }
-
   const date = logic.utcDateStamp(new Date());
   const answer = logic.dailyWordFor(date);
   const saveKey = `graip_daily_word_${date}`;
   let guesses = [];
   let current = "";
   let completed = false;
+  let dictionaryState = "loading";
 
   function logAction(description) {
     if (root.GraipLog && typeof root.GraipLog.action === "function") root.GraipLog.action("games", description);
@@ -46,7 +41,7 @@
     try {
       const parsed = JSON.parse(root.localStorage.getItem(saveKey) || "null");
       if (parsed && Array.isArray(parsed.guesses)) {
-        guesses = parsed.guesses.map((word) => String(word).toLowerCase()).filter((word) => word.length === 5 && logic.ALLOWED_GUESSES.includes(word)).slice(0, 6);
+        guesses = parsed.guesses.map((word) => String(word).toLowerCase()).filter((word) => /^[a-z]{5}$/.test(word)).slice(0, 6);
       }
     } catch (_) { guesses = []; }
     completed = guesses.includes(answer) || guesses.length >= 6;
@@ -86,17 +81,18 @@
 
   function renderKeyboard() {
     keyboard.replaceChildren();
-    ["qwertyu", "iopasdf", "ghjklzx", "cvbnm"].forEach((letters) => {
+    ["qwertyuiop", "asdfghjkl"].forEach((letters) => {
       const row = document.createElement("div");
       row.className = "word-key-row";
       for (const letter of letters) addKey(row, letter, letter.toUpperCase(), false);
       keyboard.appendChild(row);
     });
-    const actions = document.createElement("div");
-    actions.className = "word-key-row word-key-actions";
-    addKey(actions, "enter", "Enter", true);
-    addKey(actions, "backspace", "Backspace", true);
-    keyboard.appendChild(actions);
+    const bottom = document.createElement("div");
+    bottom.className = "word-key-row word-key-actions";
+    addKey(bottom, "enter", "Enter", true);
+    for (const letter of "zxcvbnm") addKey(bottom, letter, letter.toUpperCase(), false);
+    addKey(bottom, "backspace", "Backspace", true);
+    keyboard.appendChild(bottom);
   }
 
   function addKey(row, key, label, wide) {
@@ -135,6 +131,7 @@
 
   function submitGuess() {
     if (completed) return;
+    if (dictionaryState === "loading") { message.textContent = "The guess list is still loading. Your current word is saved on screen."; return; }
     const keyboardHadFocus = document.activeElement && document.activeElement.classList.contains("word-key");
     if (current.length !== 5) { message.textContent = "Enter a five-letter word."; return; }
     if (!logic.ALLOWED_GUESSES.includes(current)) { message.textContent = "That word is not in the allowed guess list."; return; }
@@ -181,9 +178,10 @@
 
   if (backButton) backButton.addEventListener("click", () => {
     try {
-      if (root.parent && root.parent !== root && typeof root.parent.navTo === "function") {
-        root.parent.navTo("home?launch=1");
-        root.setTimeout(() => { if (typeof root.parent.toggleGames === "function") root.parent.toggleGames(); }, 0);
+      const host = root.top && root.top !== root ? root.top : root.parent;
+      if (host && host !== root && typeof host.navTo === "function") {
+        host.navTo("home?launch=1");
+        host.setTimeout(() => { if (typeof host.toggleGames === "function") host.toggleGames(); }, 0);
         return;
       }
     } catch (_) { /* a standalone page falls through to its home link */ }
@@ -194,4 +192,20 @@
   cleanupOldProgress();
   restore();
   render();
+  if (!completed) message.textContent = "Loading the guess list…";
+  function dictionaryFailed() {
+    dictionaryState = "unavailable";
+    logic.setAllowedGuesses([]);
+    message.textContent = "Guess list unavailable. Saved guesses were kept; only built-in answers can be submitted.";
+  }
+  if (typeof root.fetch !== "function") dictionaryFailed();
+  else root.fetch("/assets/json/daily-word-allowed.txt", { cache: "force-cache" })
+    .then((response) => { if (!response.ok) throw new Error("Word list unavailable"); return response.text(); })
+    .then((text) => {
+      const words = text.split(/\r?\n/).filter((line) => !line.trim().startsWith("#")).join(" ").trim().split(/\s+/);
+      logic.setAllowedGuesses(words);
+      dictionaryState = "ready";
+      if (!completed) message.textContent = guesses.length ? "Progress restored. Keep going." : "Type a word, then press Enter.";
+    })
+    .catch(dictionaryFailed);
 })(typeof window !== "undefined" ? window : globalThis);

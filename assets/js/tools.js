@@ -15,7 +15,7 @@
   function base64Decode(value) {
     const binary = atob(String(value).replace(/\s+/g, ""));
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   }
 
   function randomIndex(max, cryptoObject) {
@@ -88,6 +88,11 @@
     return [a0, b0, c0, d0].map((word) => [0, 8, 16, 24].map((shift) => ((word >>> shift) & 255).toString(16).padStart(2, "0")).join("")).join("");
   }
 
+  function createRequestGate() {
+    let latest = 0;
+    return { next() { return ++latest; }, isCurrent(request) { return request === latest; } };
+  }
+
   async function hash(value, algorithm, cryptoObject) {
     const name = String(algorithm).toUpperCase();
     if (name === "MD5") return md5(value);
@@ -109,7 +114,29 @@
   }
 
   function formatJson(value) {
-    return JSON.stringify(JSON.parse(String(value)), null, 2);
+    const source = String(value);
+    let inString = false, escaped = false;
+    for (let index = 0; index < source.length; index++) {
+      const char = source[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === "\\") escaped = true;
+        else if (char === '"') inString = false;
+        continue;
+      }
+      if (char === '"') { inString = true; continue; }
+      if (char === "-" || /[0-9]/.test(char)) {
+        const match = source.slice(index).match(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/);
+        if (match) {
+          const number = Number(match[0]);
+          if (!Number.isFinite(number) || Math.abs(number) > Number.MAX_SAFE_INTEGER) {
+            throw new Error("JSON contains a number outside JavaScript's safe range; formatting could change its value.");
+          }
+          index += match[0].length - 1;
+        }
+      }
+    }
+    return JSON.stringify(JSON.parse(source), null, 2);
   }
 
   function urlEncode(value) { return encodeURIComponent(String(value)); }
@@ -117,22 +144,33 @@
 
   function colorConvert(value) {
     const input = String(value).trim();
-    let r, g, b;
-    const hex = input.match(/^#?([\da-f]{3}|[\da-f]{6})$/i);
-    const rgb = input.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*[\d.]+)?\s*\)$/i);
-    const hsl = input.match(/^hsla?\(\s*([\d.-]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*,\s*[\d.]+)?\s*\)$/i);
+    let r, g, b, alpha = 1, hasAlpha = false;
+    const hex = input.match(/^#?([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i);
+    const rgb = input.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+%?)\s*)?\)$/i);
+    const hsl = input.match(/^hsla?\(\s*([\d.-]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*,\s*([\d.]+%?)\s*)?\)$/i);
+    const setAlpha = (raw) => {
+      if (raw === undefined) return;
+      hasAlpha = true;
+      alpha = raw.endsWith("%") ? Number(raw.slice(0, -1)) / 100 : Number(raw);
+      if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) throw new Error("Alpha must be between 0 and 1 (or 0% and 100%)");
+    };
     if (hex) {
       let digits = hex[1];
-      if (digits.length === 3) digits = digits.split("").map((digit) => digit + digit).join("");
-      [r, g, b] = digits.match(/.{2}/g).map((part) => parseInt(part, 16));
+      if (digits.length === 3 || digits.length === 4) digits = digits.split("").map((digit) => digit + digit).join("");
+      hasAlpha = digits.length === 8;
+      [r, g, b] = digits.slice(0, 6).match(/.{2}/g).map((part) => parseInt(part, 16));
+      if (hasAlpha) alpha = parseInt(digits.slice(6, 8), 16) / 255;
     } else if (rgb) {
       [r, g, b] = rgb.slice(1, 4).map(Number);
-      if ([r, g, b].some((channel) => channel < 0 || channel > 255)) throw new Error("RGB channels must be between 0 and 255");
+      if ([r, g, b].some((channel) => !Number.isFinite(channel) || channel < 0 || channel > 255)) throw new Error("RGB channels must be between 0 and 255");
+      setAlpha(rgb[4]);
     } else if (hsl) {
-      const hue = ((Number(hsl[1]) % 360) + 360) % 360 / 360;
+      const rawHue = Number(hsl[1]);
+      const hue = ((rawHue % 360) + 360) % 360 / 360;
       const sat = Number(hsl[2]) / 100;
       const light = Number(hsl[3]) / 100;
-      if (sat < 0 || sat > 1 || light < 0 || light > 1) throw new Error("HSL percentages must be between 0 and 100");
+      if (![rawHue, sat, light].every(Number.isFinite) || sat < 0 || sat > 1 || light < 0 || light > 1) throw new Error("HSL hue and percentages must be valid; saturation and lightness must be 0–100");
+      setAlpha(hsl[4]);
       if (sat === 0) r = g = b = Math.round(light * 255);
       else {
         const q = light < 0.5 ? light * (1 + sat) : light + sat - light * sat;
@@ -150,21 +188,27 @@
         b = Math.round(hueToRgb(hue - 1 / 3) * 255);
       }
     } else throw new Error("Enter a HEX, RGB, or HSL color");
-    const hexOut = `#${[r, g, b].map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
-    const max = Math.max(r, g, b) / 255;
-    const min = Math.min(r, g, b) / 255;
+
+    const channels = [r, g, b].map((channel) => Math.round(channel));
+    if (channels.some((channel) => !Number.isFinite(channel) || channel < 0 || channel > 255)) throw new Error("Color channels must be finite values between 0 and 255");
+    const alphaText = Number(alpha.toFixed(3)).toString();
+    const hexOut = `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("").toUpperCase()}${hasAlpha ? Math.round(alpha * 255).toString(16).padStart(2, "0").toUpperCase() : ""}`;
+    const max = Math.max(...channels) / 255;
+    const min = Math.min(...channels) / 255;
     const delta = max - min;
     const light = (max + min) / 2;
     let hue = 0, sat = 0;
     if (delta) {
       sat = delta / (1 - Math.abs(2 * light - 1));
-      if (max === r / 255) hue = ((g - b) / 255 / delta) % 6;
-      else if (max === g / 255) hue = (b - r) / 255 / delta + 2;
-      else hue = (r - g) / 255 / delta + 4;
+      if (max === channels[0] / 255) hue = ((channels[1] - channels[2]) / 255 / delta) % 6;
+      else if (max === channels[1] / 255) hue = (channels[2] - channels[0]) / 255 / delta + 2;
+      else hue = (channels[0] - channels[1]) / 255 / delta + 4;
       hue = Math.round(hue * 60);
       if (hue < 0) hue += 360;
     }
-    return { hex: hexOut, rgb: `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`, hsl: `hsl(${hue}, ${Math.round(sat * 100)}%, ${Math.round(light * 100)}%)` };
+    const rgbText = hasAlpha ? `rgba(${channels.join(", ")}, ${alphaText})` : `rgb(${channels.join(", ")})`;
+    const hslText = hasAlpha ? `hsla(${hue}, ${Math.round(sat * 100)}%, ${Math.round(light * 100)}%, ${alphaText})` : `hsl(${hue}, ${Math.round(sat * 100)}%, ${Math.round(light * 100)}%)`;
+    return { hex: hexOut, rgb: rgbText, hsl: hslText };
   }
 
   const LOREM = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.";
@@ -175,7 +219,7 @@
     return Array.from({ length: amount }, (_, index) => words[index % words.length]).join(" ") + ".";
   }
 
-  const logic = { base64Encode, base64Decode, generatePassword, md5, hash, uuidV4, formatJson, urlEncode, urlDecode, colorConvert, loremIpsum };
+  const logic = { base64Encode, base64Decode, generatePassword, md5, hash, createRequestGate, uuidV4, formatJson, urlEncode, urlDecode, colorConvert, loremIpsum };
   root.GraipTools = logic;
   if (typeof module !== "undefined" && module.exports) module.exports = logic;
 
@@ -239,7 +283,14 @@
   }, root.crypto)));
   run("base64-encode", () => output("base64-output", base64Encode(value("base64-input"))));
   run("base64-decode", () => output("base64-output", base64Decode(value("base64-input"))));
-  run("hash", async () => output("hash-output", await hash(value("hash-input"), value("hash-algorithm"), root.crypto)));
+  const hashRequests = createRequestGate();
+  run("hash", async () => {
+    const request = hashRequests.next();
+    const input = value("hash-input");
+    const algorithm = value("hash-algorithm");
+    const digest = await hash(input, algorithm, root.crypto);
+    if (hashRequests.isCurrent(request)) output("hash-output", digest);
+  });
   run("uuid", () => output("uuid-output", uuidV4(root.crypto)));
   run("json", () => output("json-output", formatJson(value("json-input"))));
   run("url-encode", () => output("url-output", urlEncode(value("url-input"))));

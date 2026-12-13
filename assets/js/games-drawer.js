@@ -22,6 +22,13 @@
     }
   }
 
+  function gameKeyFor(game) {
+    if (!game || typeof game !== "object") return "";
+    if (game.pinnedId) return `pinned:${game.pinnedId}`;
+    const identity = game.id || game.url || String(game.name || "").trim().toLocaleLowerCase();
+    return identity ? `game:${identity}` : "";
+  }
+
   function filterGames(games, query, view, favorites, recent) {
     const normalized = String(query || "").trim().toLocaleLowerCase();
     return games.filter((game) => {
@@ -33,7 +40,7 @@
     });
   }
 
-  const logic = { readList, writeList, filterGames };
+  const logic = { readList, writeList, filterGames, gameKeyFor };
   root.GraipGamesDrawerLogic = logic;
   if (typeof module !== "undefined" && module.exports) module.exports = logic;
   if (!root.document) return;
@@ -85,8 +92,9 @@
     const tile = currentGames().find((entry) => entry.key === key);
     const pin = pinned.find((entry) => `pinned:${entry.id}` === key);
     const catalog = Array.isArray(root.graipGames) ? root.graipGames : [];
+    const tileUrl = tile && tile.tile.dataset.graipGameUrl;
     const game = pin ? { name: pin.name, url: `/pages/${pin.page}.html` }
-      : tile ? catalog.find((entry) => entry && String(entry.name).toLocaleLowerCase() === tile.name.trim().toLocaleLowerCase()) : null;
+      : tile ? catalog.find((entry) => entry && (tileUrl ? entry.url === tileUrl : String(entry.name).toLocaleLowerCase() === tile.name.trim().toLocaleLowerCase())) : null;
     if (game && typeof game.url === "string" && root.GraipWorkspace && typeof root.GraipWorkspace.rememberGame === "function") {
       root.GraipWorkspace.rememberGame({ name: game.name, url: game.url });
     }
@@ -163,8 +171,12 @@
       const name = tile.dataset.graipGameName;
       if (heading.textContent !== name) heading.textContent = name;
       if (!tile.dataset.graipGameKey) {
-        const pin = tile.dataset.graipPinned || "";
-        tile.dataset.graipGameKey = pin || `game:${name.trim().toLocaleLowerCase()}`;
+        tile.dataset.graipGameKey = gameKeyFor({
+          pinnedId: tile.dataset.graipPinned,
+          id: tile.dataset.graipGameId,
+          url: tile.dataset.graipGameUrl,
+          name,
+        });
       }
       addTileFavorite(tile);
       const art = tile.querySelector(".bg-img");
@@ -180,7 +192,10 @@
 
   function ensurePinned() {
     pinned.slice().reverse().forEach((entry) => {
-      const exists = Array.from(container.querySelectorAll("[data-graip-pinned]")).some((tile) => tile.dataset.graipPinned === entry.id);
+      const pinnedUrl = `/pages/${entry.page}.html`;
+      const exists = Array.from(container.querySelectorAll(".game-launch-card")).some((tile) =>
+        tile.dataset.graipPinned === entry.id || tile.dataset.graipGameUrl === pinnedUrl
+      );
       if (exists) return;
       const card = document.createElement("div");
       card.className = "app game-launch-card graip-pinned-game";
@@ -209,7 +224,7 @@
       card.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          open();
+          card.click();
         }
       });
       container.prepend(card);
@@ -225,14 +240,21 @@
     tabGroup.className = "games-drawer-tabs";
     tabGroup.setAttribute("role", "tablist");
     tabGroup.setAttribute("aria-label", "Game views");
+    tabGroup.setAttribute("aria-orientation", "horizontal");
+    container.id = "games-panel";
+    container.setAttribute("role", "tabpanel");
+    container.tabIndex = 0;
     ["all", "favorites", "recent"].forEach((name) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = name === "all" ? "All" : name === "favorites" ? "Favorites" : "Recent";
       button.dataset.gameView = name;
+      button.id = `games-tab-${name}`;
       button.setAttribute("role", "tab");
+      button.setAttribute("aria-controls", "games-panel");
       button.setAttribute("aria-selected", String(name === view));
       button.tabIndex = name === view ? 0 : -1;
+      if (name === view) container.setAttribute("aria-labelledby", button.id);
       button.addEventListener("keydown", (event) => {
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
@@ -249,6 +271,7 @@
           const selected = tabName === view;
           tab.setAttribute("aria-selected", String(selected));
           tab.tabIndex = selected ? 0 : -1;
+          if (selected) container.setAttribute("aria-labelledby", tab.id);
         });
         refresh();
       });
@@ -345,7 +368,6 @@
     if (event.defaultPrevented || event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || typing || !gamesRoot.classList.contains("settings-shown")) return;
     event.preventDefault();
     initialize();
-    if (gamesRoot.classList.contains("settings-hidden") && typeof root.toggleGames === "function") root.toggleGames();
     input.focus();
     input.select();
   }

@@ -854,7 +854,7 @@
 
                 let skipped = 0
 
-                if (type === "games") { window.graipGames = items; document.dispatchEvent(new CustomEvent("graipGamesReady", { detail: items })); }
+                if (type === "games") window.graipGames = items;
                 items.forEach(item => {
                     // Entries without a name or target are unusable; drop them
                     // instead of rendering a tile that does nothing.
@@ -876,6 +876,9 @@
                     if (title) title.textContent = item.name
 
                     if (type === "games") {
+                        newAppContainer.dataset.graipGameUrl = item.url;
+                        newAppContainer.dataset.graipGameId = item.id ? String(item.id) : "";
+                        newAppContainer.dataset.graipGameKey = `game:${item.id || item.url}`;
                         newAppContainer.classList.add("game-launch-card")
                         newAppContainer.setAttribute("role", "button")
                         newAppContainer.setAttribute("tabindex", "0")
@@ -893,7 +896,7 @@
                         newAppContainer.addEventListener("keydown", event => {
                             if (event.key === "Enter" || event.key === " ") {
                                 event.preventDefault()
-                                openGame()
+                                newAppContainer.click()
                             }
                         })
                     } else {
@@ -905,6 +908,7 @@
                 if (skipped) {
                     console.warn(`[graip] ${type} list: skipped ${skipped} incomplete entries`)
                 }
+                if (type === "games") document.dispatchEvent(new CustomEvent("graipGamesReady", { detail: items }));
                 observe()
             }).catch(error => {
                 console.error(`[graip] ${type} list failed to load:`, error)

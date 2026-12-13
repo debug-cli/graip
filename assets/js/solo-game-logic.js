@@ -155,7 +155,7 @@
     const tried = Array.isArray(guesses) ? guesses.slice(0, 6) : [];
     const wonAt = tried.findIndex((guess) => String(guess).toLowerCase() === String(answer).toLowerCase());
     const score = wonAt >= 0 ? `${wonAt + 1}/6` : tried.length >= 6 ? "X/6" : `${tried.length}/6`;
-    const rows = tried.map((guess) => evaluateGuess(guess, answer).map((status) => status === "correct" ? "🟪" : status === "present" ? "🟦" : "⬛").join(""));
+    const rows = tried.map((guess) => evaluateGuess(guess, answer).map((status) => status === "correct" ? "🟩" : status === "present" ? "🟨" : "⬛").join(""));
     return [`Daily Word ${stamp} ${score}`, ...rows].join("\n");
   }
 

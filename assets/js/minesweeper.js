@@ -60,25 +60,33 @@
     const total = settings.rows * settings.columns;
     boardEl.setAttribute("role", "grid");
     boardEl.setAttribute("aria-label", "Minesweeper board");
-    boardEl.style.gridTemplateColumns = `repeat(${settings.columns}, var(--mine-cell-size))`;
-    if (boardEl.children.length !== total) {
+    boardEl.style.gridTemplateColumns = "minmax(0, max-content)";
+    let cells = Array.from(boardEl.querySelectorAll(".mine-cell"));
+    if (cells.length !== total) {
       boardEl.replaceChildren();
-      for (let index = 0; index < total; index++) {
-        const row = Math.floor(index / settings.columns) + 1;
-        const column = index % settings.columns + 1;
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "mine-cell";
-        button.dataset.index = String(index);
-        button.setAttribute("role", "gridcell");
-        button.setAttribute("aria-rowindex", String(row));
-        button.setAttribute("aria-colindex", String(column));
-        button.tabIndex = index === 0 ? 0 : -1;
-        boardEl.appendChild(button);
+      for (let rowIndex = 0; rowIndex < settings.rows; rowIndex++) {
+        const row = document.createElement("div");
+        row.className = "mine-row";
+        row.setAttribute("role", "row");
+        row.style.gridTemplateColumns = `repeat(${settings.columns}, var(--mine-cell-size))`;
+        for (let columnIndex = 0; columnIndex < settings.columns; columnIndex++) {
+          const index = rowIndex * settings.columns + columnIndex;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "mine-cell";
+          button.dataset.index = String(index);
+          button.setAttribute("role", "gridcell");
+          button.setAttribute("aria-rowindex", String(rowIndex + 1));
+          button.setAttribute("aria-colindex", String(columnIndex + 1));
+          button.tabIndex = index === 0 ? 0 : -1;
+          row.appendChild(button);
+        }
+        boardEl.appendChild(row);
       }
+      cells = Array.from(boardEl.querySelectorAll(".mine-cell"));
     }
     for (let index = 0; index < total; index++) {
-      const button = boardEl.children[index];
+      const button = cells[index];
       const cell = board && board[index] ? board[index] : { mine: false, adjacent: 0, revealed: false, flagged: pendingFlags.has(index) };
       const row = Math.floor(index / settings.columns) + 1;
       const column = index % settings.columns + 1;
@@ -95,7 +103,7 @@
     counterEl.textContent = String(settings.mines - flags);
     updateBest();
     if (Number.isInteger(focusIndex) && !finished) {
-      const focusTarget = boardEl.children[focusIndex];
+      const focusTarget = cells[focusIndex];
       if (focusTarget) focusTarget.focus();
     }
   }
@@ -143,15 +151,17 @@
     const index = cellIndex(event);
     if (index < 0 || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
     const { rows, columns } = currentDifficulty();
+    const cells = boardEl.querySelectorAll(".mine-cell");
     const row = Math.floor(index / columns), column = index % columns;
     const next = event.key === "ArrowUp" ? Math.max(0, row - 1) * columns + column
       : event.key === "ArrowDown" ? Math.min(rows - 1, row + 1) * columns + column
       : event.key === "ArrowLeft" ? row * columns + Math.max(0, column - 1)
       : row * columns + Math.min(columns - 1, column + 1);
     event.preventDefault();
-    boardEl.children[next].tabIndex = 0;
-    boardEl.children[index].tabIndex = -1;
-    boardEl.children[next].focus();
+    if (next === index) { cells[index].tabIndex = 0; return; }
+    cells[next].tabIndex = 0;
+    cells[index].tabIndex = -1;
+    cells[next].focus();
   });
 
   function finish(status, focusIndex) {
@@ -245,9 +255,10 @@
   const backButton = document.getElementById("mine-back");
   if (backButton) backButton.addEventListener("click", () => {
     try {
-      if (root.parent && root.parent !== root && typeof root.parent.navTo === "function") {
-        root.parent.navTo("home?launch=1");
-        root.setTimeout(() => { if (typeof root.parent.toggleGames === "function") root.parent.toggleGames(); }, 0);
+      const host = root.top && root.top !== root ? root.top : root.parent;
+      if (host && host !== root && typeof host.navTo === "function") {
+        host.navTo("home?launch=1");
+        host.setTimeout(() => { if (typeof host.toggleGames === "function") host.toggleGames(); }, 0);
         return;
       }
     } catch (_) { /* a standalone page falls through to its home link */ }

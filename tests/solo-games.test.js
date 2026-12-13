@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const solo = require("../assets/js/solo-game-logic.js");
-const allowedWords = read("assets/json/daily-word-allowed.txt").trim().split(/\s+/);
+const allowedWords = read("assets/json/daily-word-allowed.txt").split(/\r?\n/).filter((line) => !line.startsWith("#")).join(" ").trim().split(/\s+/);
 solo.setAllowedGuesses(allowedWords);
 
 function read(file) { return fs.readFileSync(path.join(__dirname, "..", file), "utf8"); }
@@ -33,7 +33,13 @@ test("Minesweeper keyboard flagging keeps focus and supports pre-reveal flags", 
   assert.match(source, /button\.tabIndex = index === 0 \? 0 : -1/);
   assert.match(source, /boardEl\.addEventListener\("keydown"/);
   assert.match(source, /event\.key\.toLowerCase\(\) !== "f"/);
+  assert.match(source, /role", "grid"/);
+  assert.match(source, /setAttribute\("role", "row"\)/);
   assert.match(source, /role", "gridcell"/);
+  assert.match(source, /next === index\) \{ cells\[index\]\.tabIndex = 0; return; \}/);
+  const page = read("pages/minesweeper.html");
+  assert.match(page, /min-width: 0; min-height: 0;/);
+  assert.match(page, /--mine-cell-size: max\(20px, calc\(\(100vw - 64px\) \/ 16 - 2px\)\)/);
   assert.match(source, /boardEl\.addEventListener\("click"/);
   assert.doesNotMatch(source, /button\.addEventListener\("click"/);
 });
@@ -42,6 +48,29 @@ test("Daily Word Enter keyboard handling leaves focused controls to native activ
   const source = read("assets/js/daily-word.js");
   assert.match(source, /target\.closest\("button, a, input, textarea, select"\)/);
   assert.match(source, /if \(event\.key === "Enter" \|\| event\.key === " "\) return/);
+});
+
+test("Daily Word uses a QWERTY layout and keeps handlers live while loading its dictionary", () => {
+  const source = read("assets/js/daily-word.js");
+  assert.match(source, /\["qwertyuiop", "asdfghjkl"\]/);
+  assert.match(source, /addKey\(bottom, "enter", "Enter", true\)[\s\S]*for \(const letter of "zxcvbnm"\)[\s\S]*addKey\(bottom, "backspace"/);
+  assert.doesNotMatch(source, /^\(async function/m);
+  assert.ok(source.indexOf('document.addEventListener("keydown"') < source.indexOf('root.fetch("/assets/json/daily-word-allowed.txt"'));
+  assert.match(source, /dictionaryFailed\(\)[\s\S]*logic\.setAllowedGuesses\(\[\]\)[\s\S]*Saved guesses were kept/);
+  assert.ok(source.includes('.filter((word) => /^[a-z]{5}$/.test(word))'));
+  assert.match(source, /guesses = parsed\.guesses\.map\(\(word\) => String\(word\)\.toLowerCase\(\)\)\.filter\(\(word\) => \/\^\[a-z\]\{5\}\$\/.test\(word\)\)/);
+});
+
+test("Back buttons schedule drawer reopening in the surviving parent window", () => {
+  for (const source of [read("assets/js/minesweeper.js"), read("assets/js/daily-word.js")]) {
+    assert.match(source, /host\.navTo\("home\?launch=1"\)/);
+    assert.match(source, /host\.setTimeout\(\(\) => \{ if \(typeof host\.toggleGames === "function"\) host\.toggleGames\(\); \}, 0\)/);
+  }
+});
+
+test("daily word list documents its public-domain source", () => {
+  assert.match(read("assets/json/daily-word-allowed.txt"), /^# Source: ENABLE.*public domain/m);
+  assert.match(read("pages/daily-word.html"), /🟩 = right spot; 🟨 = in the word, wrong spot/);
 });
 
 test("bundled daily dictionary contains unique five-letter words", () => {
@@ -122,7 +151,7 @@ test("guess scoring handles duplicate letters without over-crediting", () => {
 
 test("daily sharing emits only the emoji grid and a spoiler-free score", () => {
   const result = solo.shareGrid(["zzzzz", "cigar"], "cigar", "2026-12-13");
-  assert.equal(result, "Daily Word 2026-12-13 2/6\n⬛⬛⬛⬛⬛\n🟪🟪🟪🟪🟪");
+  assert.equal(result, "Daily Word 2026-12-13 2/6\n⬛⬛⬛⬛⬛\n🟩🟩🟩🟩🟩");
   assert.doesNotMatch(result, /cigar/i);
-  assert.ok(solo.shareGrid(["crane"], "cigar", "2026-12-13").includes("🟪🟦🟦⬛⬛"));
+  assert.ok(solo.shareGrid(["crane"], "cigar", "2026-12-13").includes("🟩🟨🟨⬛⬛"));
 });

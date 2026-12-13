@@ -312,6 +312,14 @@ test("mobile navigation uses auto-flow instead of a fixed item count", () => {
   assert.doesNotMatch(css, /grid-template-columns:\s*repeat\(8,/);
 });
 
+test("offline cache documentation matches the active worker cache", () => {
+  const worker = read("sw.js");
+  const docs = read("AGENTS.md");
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v13"/);
+  assert.match(docs, /\\| `graip-shell-v13` \\| same-origin shell assets/);
+  assert.match(docs, /opens `graip-shell-v13`/);
+});
+
 test("library_tiles_have_a_placeholder_when_the_thumbnail_fails", () => {
   const home = read("index.html");
 

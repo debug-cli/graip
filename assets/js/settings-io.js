@@ -214,6 +214,17 @@
       } catch (_) { return { ok: false, reason: "invalid workspace JSON" }; }
     }
 
+    if (entry.type === "jsonArray") {
+      let value;
+      try { value = Array.isArray(raw) ? raw : JSON.parse(String(raw)); }
+      catch (_) { return { ok: false, reason: "expected a JSON list" }; }
+      if (!Array.isArray(value) || value.length > 500 || !value.every((item) => typeof item === "string" && item.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(item))) {
+        return { ok: false, reason: "expected a list of at most 500 bounded game keys" };
+      }
+      const encoded = JSON.stringify(Array.from(new Set(value)));
+      return encoded.length <= 48000 ? { ok: true, value: encoded } : { ok: false, reason: "game key list is too large" };
+    }
+
     if (entry.type === "bool") {
       const text = String(raw).trim().toLowerCase();
       if (TRUTHY.indexOf(text) !== -1) return { ok: true, value: entry.trueValue || "yes" };
@@ -227,12 +238,6 @@
     if (/[\u0000-\u001f\u007f]/.test(text)) return { ok: false, reason: "value contains control characters" };
 
     switch (entry.type) {
-      case "jsonArray": {
-        let value;
-        try { value = Array.isArray(raw) ? raw : JSON.parse(text); } catch (_) { return { ok: false, reason: "expected a JSON list" }; }
-        if (!Array.isArray(value) || value.length > 500 || !value.every((item) => typeof item === "string" && item.length <= 200 && !/[\u0000-\u001f\u007f]/.test(item))) return { ok: false, reason: "expected a bounded list of names" };
-        return { ok: true, value: JSON.stringify(Array.from(new Set(value))) };
-      }
       case "number": {
         const value = Number(text);
         return Number.isInteger(value) && value > 0 && value <= 86400 ? { ok: true, value: String(value) } : { ok: false, reason: "expected a positive time in seconds" };

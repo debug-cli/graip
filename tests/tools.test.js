@@ -10,6 +10,7 @@ const tools = require("../assets/js/tools.js");
 test("Base64 is UTF-8 safe and malformed UTF-8 is rejected", () => {
   const text = "Graip café 🌱";
   assert.equal(tools.base64Decode(tools.base64Encode(text)), text);
+  assert.equal(tools.base64Decode(tools.base64Encode("\uFEFFleading BOM")), "\uFEFFleading BOM");
   assert.throws(() => tools.base64Decode("/w=="), /encoded data|encoding/i);
 });
 
@@ -38,6 +39,27 @@ test("MD5 implementation matches known ASCII and UTF-8 vectors", () => {
   assert.equal(tools.md5("😀"), "2a02eac39d716a70ecf37579185927b6");
 });
 
+test("JSON formatter warns before unsafe numbers can be rounded", () => {
+  assert.throws(() => tools.formatJson('{"n":9007199254740993}'), /outside JavaScript's safe range/);
+  assert.throws(() => tools.formatJson('{"n":1e309}'), /outside JavaScript's safe range/);
+  assert.equal(tools.formatJson('{"note":"9007199254740993","n":12}'), '{\n  "note": "9007199254740993",\n  "n": 12\n}');
+});
+
+test("color conversion validates channels and preserves alpha", () => {
+  assert.deepEqual(tools.colorConvert("#f008"), { hex: "#FF000088", rgb: "rgba(255, 0, 0, 0.533)", hsl: "hsla(0, 100%, 50%, 0.533)" });
+  assert.equal(tools.colorConvert("rgba(10, 20, 30, 0.25)").hex, "#0A141E40");
+  assert.throws(() => tools.colorConvert("rgba(., 0, 0, .5)"), /RGB channels/);
+  assert.throws(() => tools.colorConvert("rgba(1, 2, 3, 2)"), /Alpha/);
+});
+
+test("latest-request gate suppresses stale async results", () => {
+  const gate = tools.createRequestGate();
+  const older = gate.next();
+  const newer = gate.next();
+  assert.equal(gate.isCurrent(older), false);
+  assert.equal(gate.isCurrent(newer), true);
+});
+
 test("SHA-1 and SHA-256 use Web Crypto and return lowercase hexadecimal", async () => {
   assert.equal(await tools.hash("abc", "SHA-1", webcrypto), "a9993e364706816aba3e25717850c26c9cd0d89d");
   assert.equal(await tools.hash("abc", "SHA-256", webcrypto), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -64,6 +86,12 @@ test("lorem ipsum generator clamps output and respects the requested word count"
   assert.equal(words.length, 17);
   assert.equal(words.at(-1), "dolore.");
   assert.equal(tools.loremIpsum(0).split(/\s+/).length, 1);
+});
+
+test("tools toast sits bottom-right on desktop and clears the phone navigation", () => {
+  const page = fs.readFileSync(path.join(__dirname, "..", "pages/tools.html"), "utf8");
+  assert.match(page, /\.tools-toast \{[^}]*right: 24px; bottom: 24px/);
+  assert.match(page, /@media \(max-width: 640px\)[^}]*\.tools-toast \{ left: 50%; right: auto; bottom: calc\(64px \+ env\(safe-area-inset-bottom\)\)/);
 });
 
 test("Tools page has one sidebar route and eight correctly categorized utilities", () => {

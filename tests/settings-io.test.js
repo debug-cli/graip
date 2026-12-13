@@ -477,6 +477,17 @@ test("game favorites and Minesweeper best times survive settings backups", () =>
   assert.ok(invalid.skipped.some((entry) => entry.key === "graip_gamesFavorites"));
 });
 
+test("favorites lists longer than 300 characters survive export and import", () => {
+  const favorites = Array.from({ length: 24 }, (_, index) => `game:/games/cut-the-rope-${index}.html`);
+  const { api } = load({ seed: { graip_gamesFavorites: JSON.stringify(favorites) } });
+  const exported = JSON.parse(api.exportJSON());
+  assert.equal(JSON.parse(exported.settings.graip_gamesFavorites).length, 24);
+  const target = load();
+  const report = target.api.apply(exported);
+  assert.ok(report.applied.includes("graip_gamesFavorites"));
+  assert.deepEqual(JSON.parse(target.localStorage.getItem("graip_gamesFavorites")), favorites);
+});
+
 test("importFile reads a File-like object", async () => {
   const { api } = load();
   const report = await api.importFile({
