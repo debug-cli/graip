@@ -1811,7 +1811,8 @@ span.online-count {
 
     nav ul {
         display: grid;
-        grid-template-columns: repeat(8, minmax(0, 1fr));
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         gap: 1px;
         width: 100%;
         height: 100%;

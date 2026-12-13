@@ -25,6 +25,12 @@ test("passwords use secure randomness and include selected character classes", (
   assert.throws(() => tools.generatePassword(12, { lower: true }, null), /Secure randomness/);
 });
 
+test("MD5 padding handles 55, 56 and 64 byte boundaries", () => {
+  assert.equal(tools.md5("a".repeat(55)), "ef1772b6dff9a122358552954ad0df65");
+  assert.equal(tools.md5("a".repeat(56)), "3b0c8ac703f828b04c6c197006d17218");
+  assert.equal(tools.md5("a".repeat(64)), "014842d480b571495a4a0363793f7367");
+});
+
 test("MD5 implementation matches known ASCII and UTF-8 vectors", () => {
   assert.equal(tools.md5(""), "d41d8cd98f00b204e9800998ecf8427e");
   assert.equal(tools.md5("abc"), "900150983cd24fb0d6963f7d28e17f72");

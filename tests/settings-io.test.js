@@ -459,6 +459,24 @@ test("every schema key is unique and covers the documented groups", () => {
   }
 });
 
+test("game favorites and Minesweeper best times survive settings backups", () => {
+  const { api, localStorage } = load({ seed: {
+    graip_gamesFavorites: JSON.stringify(["game:chess", "pinned:solo-daily-word"]),
+    graip_mines_best_beginner: "42",
+    graip_mines_best_intermediate: "125",
+  } });
+  const backup = JSON.parse(api.exportJSON());
+  assert.equal(backup.settings.graip_gamesFavorites, '["game:chess","pinned:solo-daily-word"]');
+  assert.equal(backup.settings.graip_mines_best_beginner, "42");
+  const target = load();
+  const report = target.api.apply(backup);
+  assert.ok(report.applied.includes("graip_gamesFavorites"));
+  assert.equal(target.localStorage.getItem("graip_mines_best_beginner"), "42");
+  assert.equal(target.localStorage.getItem("graip_mines_best_intermediate"), "125");
+  const invalid = target.api.apply({ graip_gamesFavorites: '["ok",{}]' });
+  assert.ok(invalid.skipped.some((entry) => entry.key === "graip_gamesFavorites"));
+});
+
 test("importFile reads a File-like object", async () => {
   const { api } = load();
   const report = await api.importFile({

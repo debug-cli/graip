@@ -1,4 +1,4 @@
-(function (root) {
+(async function (root) {
   "use strict";
   if (!root.document || !root.GraipSoloGames) return;
   const document = root.document;
@@ -10,7 +10,13 @@
   const shareOutput = document.getElementById("word-share-result");
   const shareLabel = document.getElementById("word-share-label");
   const dateEl = document.getElementById("word-date");
+  const backButton = document.getElementById("word-back");
   if (!grid || !keyboard || !message || !shareButton || !shareOutput || !shareLabel || !dateEl) return;
+  try {
+    const response = await root.fetch("/assets/json/daily-word-allowed.txt", { cache: "force-cache" });
+    if (!response.ok) throw new Error("Word list unavailable");
+    logic.setAllowedGuesses((await response.text()).trim().split(/\s+/));
+  } catch (_) { logic.setAllowedGuesses([]); }
 
   const date = logic.utcDateStamp(new Date());
   const answer = logic.dailyWordFor(date);
@@ -25,6 +31,16 @@
   function save() {
     try { root.localStorage.setItem(saveKey, JSON.stringify({ guesses })); }
     catch (_) { if (root.GraipLog && root.GraipLog.warn) root.GraipLog.warn("games", "could not save Daily Word progress"); }
+  }
+  function cleanupOldProgress() {
+    try {
+      const cutoff = new Date(); cutoff.setUTCDate(cutoff.getUTCDate() - 30);
+      for (let index = root.localStorage.length - 1; index >= 0; index--) {
+        const key = root.localStorage.key(index);
+        const match = /^graip_daily_word_(\d{4}-\d{2}-\d{2})$/.exec(key || "");
+        if (match && match[1] < cutoff.toISOString().slice(0, 10)) root.localStorage.removeItem(key);
+      }
+    } catch (_) { /* storage may be unavailable */ }
   }
   function restore() {
     try {
@@ -139,6 +155,11 @@
 
   document.addEventListener("keydown", (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    const target = event.target;
+    if (target && target.closest && target.closest("button, a, input, textarea, select")) {
+      if (event.key === "Enter" || event.key === " ") return;
+    }
+    if (target && target.closest && target.closest("textarea, input")) return;
     if (event.key === "Enter") { event.preventDefault(); handleKey("enter"); }
     else if (event.key === "Backspace") { event.preventDefault(); handleKey("backspace"); }
     else if (/^[a-zA-Z]$/.test(event.key)) handleKey(event.key.toLowerCase());
@@ -158,7 +179,7 @@
     } catch (_) { message.textContent = "Could not copy. Select and copy the result manually."; }
   });
 
-  document.getElementById("word-back").addEventListener("click", () => {
+  if (backButton) backButton.addEventListener("click", () => {
     try {
       if (root.parent && root.parent !== root && typeof root.parent.navTo === "function") {
         root.parent.navTo("home?launch=1");
@@ -170,6 +191,7 @@
   });
 
   dateEl.textContent = `Puzzle for ${date} (UTC)`;
+  cleanupOldProgress();
   restore();
   render();
 })(typeof window !== "undefined" ? window : globalThis);

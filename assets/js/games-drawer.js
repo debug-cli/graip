@@ -82,6 +82,14 @@
     const list = stateList(RECENT_KEY).filter((entry) => entry !== key);
     list.unshift(key);
     setStateList(RECENT_KEY, list.slice(0, 30));
+    const tile = currentGames().find((entry) => entry.key === key);
+    const pin = pinned.find((entry) => `pinned:${entry.id}` === key);
+    const catalog = Array.isArray(root.graipGames) ? root.graipGames : [];
+    const game = pin ? { name: pin.name, url: `/pages/${pin.page}.html` }
+      : tile ? catalog.find((entry) => entry && String(entry.name).toLocaleLowerCase() === tile.name.trim().toLocaleLowerCase()) : null;
+    if (game && typeof game.url === "string" && root.GraipWorkspace && typeof root.GraipWorkspace.rememberGame === "function") {
+      root.GraipWorkspace.rememberGame({ name: game.name, url: game.url });
+    }
   }
 
   function refresh() {
@@ -110,7 +118,7 @@
       const nothing = empty.querySelector(".games-empty-message");
       const clear = empty.querySelector("button");
       empty.hidden = shown.size > 0;
-      const message = `Nothing matches ${activeQuery ? `“${activeQuery}”` : view === "favorites" ? "your favorites" : "your recent games"}`;
+      const message = view === "all" && !activeQuery && games.length === 0 ? "No games loaded yet" : `Nothing matches ${activeQuery ? `“${activeQuery}”` : view === "favorites" ? "your favorites" : "your recent games"}`;
       if (nothing && nothing.textContent !== message) nothing.textContent = message;
       if (clear) clear.hidden = !activeQuery;
     }
@@ -224,6 +232,16 @@
       button.dataset.gameView = name;
       button.setAttribute("role", "tab");
       button.setAttribute("aria-selected", String(name === view));
+      button.tabIndex = name === view ? 0 : -1;
+      button.addEventListener("keydown", (event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const names = Array.from(tabs.keys());
+        const delta = event.key === "ArrowRight" ? 1 : -1;
+        const next = (names.indexOf(name) + delta + names.length) % names.length;
+        tabs.get(names[next]).focus();
+        tabs.get(names[next]).click();
+      });
       button.addEventListener("click", () => {
         view = name;
         logAction("change game library view");
@@ -270,6 +288,13 @@
     gamesRoot.appendChild(empty);
   }
 
+  const OBSERVE = { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-graip-missing"] };
+  let scheduled = false;
+  function seedBatched() {
+    if (containerObserver) containerObserver.disconnect();
+    try { seedTiles(); }
+    finally { if (containerObserver && container.isConnected) containerObserver.observe(container, OBSERVE); }
+  }
   function observeContainer() {
     if (containerObserver || typeof root.MutationObserver !== "function") return;
     containerObserver = new root.MutationObserver((records) => {
@@ -283,9 +308,13 @@
           return (node.matches && node.matches(".game-launch-card")) || (node.querySelector && node.querySelector(".game-launch-card"));
         });
       });
-      if (relevant) seedTiles();
+      if (relevant && !scheduled) {
+        scheduled = true;
+        const schedule = typeof root.requestAnimationFrame === "function" ? root.requestAnimationFrame.bind(root) : (callback) => root.setTimeout(callback, 0);
+        schedule(() => { scheduled = false; seedBatched(); });
+      }
     });
-    containerObserver.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-graip-missing"] });
+    containerObserver.observe(container, OBSERVE);
   }
 
   function initialize() {
@@ -313,7 +342,7 @@
   function onSlashShortcut(event) {
     const target = event.target;
     const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
-    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || typing) return;
+    if (event.defaultPrevented || event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || typing || !gamesRoot.classList.contains("settings-shown")) return;
     event.preventDefault();
     initialize();
     if (gamesRoot.classList.contains("settings-hidden") && typeof root.toggleGames === "function") root.toggleGames();
@@ -336,15 +365,26 @@
     openObserver.observe(gamesRoot, { attributes: true, attributeFilter: ["class"] });
   }
 
+  document.addEventListener("graipGamesReady", () => {
+    if (!Array.isArray(root.graipGames)) return;
+    pinned.forEach((entry) => {
+      if (!root.graipGames.some((game) => game && (game.id === entry.id || String(game.name).toLocaleLowerCase() === entry.name.toLocaleLowerCase()))) {
+        root.graipGames.push({ id: entry.id, name: entry.name, url: `/pages/${entry.page}.html` });
+      }
+    });
+  });
   root.GraipGamesDrawer = {
     initialize,
+    get pinned() { return pinned.slice(); },
     prependPinnedGames(entries) {
       if (!Array.isArray(entries)) return;
       entries.forEach((entry) => {
         if (!entry || !entry.id || !entry.name || !entry.page || pinned.some((item) => item.id === entry.id)) return;
         pinned.push({ id: String(entry.id), name: String(entry.name), page: String(entry.page) });
       });
-      if (initialized) seedTiles();
+      if (initialized) seedBatched();
+      const gameCatalog = Array.isArray(root.graipGames) ? root.graipGames : null;
+      if (gameCatalog) entries.forEach((entry) => { if (entry && entry.id && entry.name && entry.page && !gameCatalog.some((game) => game && game.id === entry.id)) gameCatalog.push({ id: entry.id, name: entry.name, url: `/pages/${entry.page}.html` }); });
     },
   };
   root.GraipGamesDrawer.prependPinnedGames([

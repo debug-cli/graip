@@ -14,10 +14,10 @@
     <script src="/assets/js/colors.js"></script>
     <script defer src="/assets/js/tools.js"></script>
     <style>
-        body { min-height: 100vh; margin: 0; padding: 24px; box-sizing: border-box; color: var(--text); background: var(--bg); }
+        body { min-height: 100vh; margin: 0; padding: 24px; box-sizing: border-box; color: var(--text); background: transparent; }
         .tools-page { width: min(1120px, 100%); margin: 0 auto; }
-        .tools-heading { margin: 8px 0 6px; color: var(--bright-text); font-size: clamp(28px, 5vw, 42px); }
-        .tools-intro { margin: 0 0 22px; color: var(--text); }
+        .tools-heading { text-align: center; margin: 8px 0 6px; color: var(--bright-text); font-size: clamp(28px, 5vw, 42px); }
+        .tools-intro { text-align: center; margin: 0 0 22px; color: var(--text); }
         .tools-category-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
         .tools-category-bar button, .tool-card button {
             min-height: 40px; padding: 8px 14px; border: 1px solid var(--border-3); border-radius: 12px;
@@ -45,14 +45,18 @@
         .color-preview { width: 42px; height: 42px; margin: 10px 0; border: 1px solid var(--border-3); border-radius: 12px; background: var(--bg-2); }
         .tools-toast { position: fixed; z-index: 10; top: 50%; left: 50%; max-width: min(90vw, 360px); padding: 12px 16px; border: 1px solid var(--border-3); border-radius: 12px; color: var(--bright-text); background: var(--bg-3); box-shadow: 0 12px 28px color-mix(in srgb, var(--bg) 55%, transparent); opacity: 0; transform: translate(-50%, -50%) translateY(8px); pointer-events: none; transition: opacity .16s ease, transform .16s ease; }
         .tools-toast.is-visible { opacity: 1; transform: translate(-50%, -50%); }
+        @media (max-width: 640px) { .tools-toast { top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); transform: translateX(-50%); } .tools-toast.is-visible { transform: translateX(-50%); } body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
         .tools-toast.is-error { border-color: var(--accent); }
         @media (max-width: 700px) {
             body { padding: 16px 12px 36px; }
             .tools-grid { grid-template-columns: minmax(0, 1fr); }
             .tool-card { padding: 14px; }
         }
+        @media (max-width: 640px) { body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+        .framed body { padding-top: 72px; }
     </style>
+    <script>if (window.top !== window) document.documentElement.classList.add('framed');</script>
 </head>
 <body>
     <main class="tools-page">

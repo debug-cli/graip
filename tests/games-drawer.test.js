@@ -36,7 +36,13 @@ test("drawer initialization is lazy and observer-owned text updates are idempote
   assert.match(source, /if \(initialized\) return true/);
   assert.match(source, /openObserver\.observe\(gamesRoot, \{ attributes: true, attributeFilter: \["class"\] \}\)/);
   assert.match(source, /if \(button\.textContent !== glyph\) button\.textContent = glyph/);
-  assert.match(source, /if \(relevant\) seedTiles\(\)/);
+  assert.match(source, /if \(nothing && nothing\.textContent !== message\) nothing\.textContent = message/);
+  assert.match(source, /const OBSERVE = \{ childList: true, subtree: true, attributes: true, attributeFilter:/);
+  assert.match(source, /containerObserver\.disconnect\(\);[\s\S]*?seedTiles\(\);[\s\S]*?containerObserver\.observe\(container, OBSERVE\)/);
+  assert.match(source, /if \(relevant && !scheduled\)/);
+  assert.match(source, /get pinned\(\) \{ return pinned\.slice\(\); \}/);
+  assert.match(source, /GraipWorkspace\.rememberGame/);
+  assert.match(source, /event\.defaultPrevented[\s\S]*?!gamesRoot\.classList\.contains\("settings-shown"\)/);
 });
 
 test("solo games are pinned into the library and resolve to real pages", () => {

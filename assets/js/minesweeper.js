@@ -58,69 +58,101 @@
   function render(focusIndex) {
     const settings = currentDifficulty();
     const total = settings.rows * settings.columns;
+    boardEl.setAttribute("role", "grid");
+    boardEl.setAttribute("aria-label", "Minesweeper board");
     boardEl.style.gridTemplateColumns = `repeat(${settings.columns}, var(--mine-cell-size))`;
-    boardEl.replaceChildren();
+    if (boardEl.children.length !== total) {
+      boardEl.replaceChildren();
+      for (let index = 0; index < total; index++) {
+        const row = Math.floor(index / settings.columns) + 1;
+        const column = index % settings.columns + 1;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "mine-cell";
+        button.dataset.index = String(index);
+        button.setAttribute("role", "gridcell");
+        button.setAttribute("aria-rowindex", String(row));
+        button.setAttribute("aria-colindex", String(column));
+        button.tabIndex = index === 0 ? 0 : -1;
+        boardEl.appendChild(button);
+      }
+    }
     for (let index = 0; index < total; index++) {
-      const cell = board && board[index] ? board[index] : { mine: false, adjacent: 0, revealed: false, flagged: false };
+      const button = boardEl.children[index];
+      const cell = board && board[index] ? board[index] : { mine: false, adjacent: 0, revealed: false, flagged: pendingFlags.has(index) };
       const row = Math.floor(index / settings.columns) + 1;
       const column = index % settings.columns + 1;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "mine-cell";
-      button.dataset.index = String(index);
-      button.addEventListener("focus", () => { focusedIndex = index; });
-      button.addEventListener("blur", () => { if (focusedIndex === index) focusedIndex = -1; });
-      button.addEventListener("pointerenter", () => { hoveredIndex = index; });
-      button.addEventListener("pointerleave", () => { if (hoveredIndex === index) hoveredIndex = -1; });
       button.setAttribute("aria-label", `Row ${row}, column ${column}, ${cell.revealed ? cell.mine ? "mine" : cell.adjacent ? `${cell.adjacent} adjacent mines` : "empty" : cell.flagged ? "flagged" : "covered"}`);
-      button.setAttribute("aria-rowindex", String(row));
-      button.setAttribute("aria-colindex", String(column));
-      if (cell.revealed) {
-        button.classList.add("is-open");
-        if (cell.mine) { button.classList.add("is-mine"); button.textContent = "✹"; }
-        else if (cell.adjacent) { button.dataset.number = String(cell.adjacent); button.textContent = String(cell.adjacent); }
-      } else if (cell.flagged) {
-        button.classList.add("is-flagged");
-        button.textContent = "⚑";
-      }
-      if (finished) button.disabled = true;
-      button.addEventListener("click", () => {
-        if (suppressClickIndex === index) {
-          suppressClickIndex = -1;
-          root.clearTimeout(suppressTimer);
-          return;
-        }
-        activate(index);
-      });
-      button.addEventListener("contextmenu", (event) => {
-        event.preventDefault();
-        flag(index);
-      });
-      let pressTimer = null;
-      button.addEventListener("pointerdown", (event) => {
-        if (event.pointerType === "mouse" || finished) return;
-        pressTimer = root.setTimeout(() => {
-          pressTimer = null;
-          suppressClickIndex = index;
-          root.clearTimeout(suppressTimer);
-          suppressTimer = root.setTimeout(() => { suppressClickIndex = -1; }, 1000);
-          flag(index);
-        }, 480);
-      });
-      ["pointerup", "pointerleave", "pointercancel"].forEach((type) => button.addEventListener(type, () => {
-        if (pressTimer !== null) root.clearTimeout(pressTimer);
-        pressTimer = null;
-      }));
-      boardEl.appendChild(button);
+      button.classList.toggle("is-open", !!cell.revealed);
+      button.classList.toggle("is-mine", !!(cell.revealed && cell.mine));
+      button.classList.toggle("is-flagged", !!(!cell.revealed && cell.flagged));
+      button.dataset.number = cell.revealed && cell.adjacent ? String(cell.adjacent) : "";
+      button.textContent = cell.revealed ? cell.mine ? "✹" : cell.adjacent ? String(cell.adjacent) : "" : cell.flagged ? "⚑" : "";
+      button.disabled = finished;
+      button.tabIndex = index === (Number.isInteger(focusIndex) ? focusIndex : focusedIndex >= 0 ? focusedIndex : 0) ? 0 : -1;
     }
     const flags = board ? board.filter((cell) => cell.flagged).length : pendingFlags.size;
     counterEl.textContent = String(settings.mines - flags);
     updateBest();
     if (Number.isInteger(focusIndex) && !finished) {
-      const focusTarget = boardEl.querySelector(`[data-index="${focusIndex}"]`);
+      const focusTarget = boardEl.children[focusIndex];
       if (focusTarget) focusTarget.focus();
     }
   }
+
+  function cellIndex(event) {
+    const cell = event.target && event.target.closest ? event.target.closest(".mine-cell") : null;
+    return cell && boardEl.contains(cell) ? Number(cell.dataset.index) : -1;
+  }
+  let pressTimer = null;
+  function cancelPress() { if (pressTimer !== null) root.clearTimeout(pressTimer); pressTimer = null; }
+  boardEl.addEventListener("focusin", (event) => { focusedIndex = cellIndex(event); });
+  boardEl.addEventListener("focusout", (event) => { const index = cellIndex(event); if (focusedIndex === index) focusedIndex = -1; });
+  boardEl.addEventListener("pointerover", (event) => { hoveredIndex = cellIndex(event); });
+  boardEl.addEventListener("pointerout", (event) => {
+    const index = cellIndex(event);
+    if (index === hoveredIndex) hoveredIndex = -1;
+    const nextCell = event.relatedTarget && event.relatedTarget.closest ? event.relatedTarget.closest(".mine-cell") : null;
+    if (index >= 0 && (!nextCell || Number(nextCell.dataset.index) !== index)) cancelPress();
+  });
+  boardEl.addEventListener("click", (event) => {
+    const index = cellIndex(event); if (index < 0) return;
+    if (suppressClickIndex === index) { suppressClickIndex = -1; root.clearTimeout(suppressTimer); return; }
+    activate(index);
+  });
+  boardEl.addEventListener("contextmenu", (event) => {
+    const index = cellIndex(event); if (index < 0) return;
+    event.preventDefault();
+    if (suppressClickIndex === index) return;
+    flag(index);
+  });
+  boardEl.addEventListener("pointerdown", (event) => {
+    const index = cellIndex(event);
+    if (index < 0 || event.pointerType === "mouse" || finished) return;
+    cancelPress();
+    pressTimer = root.setTimeout(() => {
+      pressTimer = null;
+      suppressClickIndex = index;
+      root.clearTimeout(suppressTimer);
+      suppressTimer = root.setTimeout(() => { suppressClickIndex = -1; }, 1000);
+      flag(index);
+    }, 480);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((type) => boardEl.addEventListener(type, cancelPress));
+  boardEl.addEventListener("keydown", (event) => {
+    const index = cellIndex(event);
+    if (index < 0 || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const { rows, columns } = currentDifficulty();
+    const row = Math.floor(index / columns), column = index % columns;
+    const next = event.key === "ArrowUp" ? Math.max(0, row - 1) * columns + column
+      : event.key === "ArrowDown" ? Math.min(rows - 1, row + 1) * columns + column
+      : event.key === "ArrowLeft" ? row * columns + Math.max(0, column - 1)
+      : row * columns + Math.min(columns - 1, column + 1);
+    event.preventDefault();
+    boardEl.children[next].tabIndex = 0;
+    boardEl.children[index].tabIndex = -1;
+    boardEl.children[next].focus();
+  });
 
   function finish(status, focusIndex) {
     finished = true;
@@ -210,7 +242,8 @@
 
   newGameButton.addEventListener("click", newGame);
   difficultyEl.addEventListener("change", newGame);
-  document.getElementById("mine-back").addEventListener("click", () => {
+  const backButton = document.getElementById("mine-back");
+  if (backButton) backButton.addEventListener("click", () => {
     try {
       if (root.parent && root.parent !== root && typeof root.parent.navTo === "function") {
         root.parent.navTo("home?launch=1");

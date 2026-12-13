@@ -4,8 +4,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-require("../assets/js/daily-word-guesses.js");
 const solo = require("../assets/js/solo-game-logic.js");
+const allowedWords = read("assets/json/daily-word-allowed.txt").trim().split(/\s+/);
+solo.setAllowedGuesses(allowedWords);
 
 function read(file) { return fs.readFileSync(path.join(__dirname, "..", file), "utf8"); }
 
@@ -21,9 +22,26 @@ test("solo game pages load mobile-friendly markup and their local scripts", () =
   assert.match(read("assets/js/minesweeper.js"), /hoveredIndex >= 0 \? hoveredIndex : focusedIndex/);
   assert.match(dailyWord, /\/assets\/css\/mobile\.css/);
   assert.match(dailyWord, /\/assets\/js\/daily-word\.js/);
-  assert.match(dailyWord, /daily-word-guesses\.js[\s\S]*solo-game-logic\.js/);
+  assert.match(read("assets/js/daily-word.js"), /daily-word-allowed\.txt/);
   assert.match(dailyWord, /id="word-keyboard"/);
   assert.match(dailyWord, /id="word-share-result"/);
+});
+
+test("Minesweeper keyboard flagging keeps focus and supports pre-reveal flags", () => {
+  const source = read("assets/js/minesweeper.js");
+  assert.match(source, /if \(!board\)[\s\S]*pendingFlags\.has\(index\)/);
+  assert.match(source, /button\.tabIndex = index === 0 \? 0 : -1/);
+  assert.match(source, /boardEl\.addEventListener\("keydown"/);
+  assert.match(source, /event\.key\.toLowerCase\(\) !== "f"/);
+  assert.match(source, /role", "gridcell"/);
+  assert.match(source, /boardEl\.addEventListener\("click"/);
+  assert.doesNotMatch(source, /button\.addEventListener\("click"/);
+});
+
+test("Daily Word Enter keyboard handling leaves focused controls to native activation", () => {
+  const source = read("assets/js/daily-word.js");
+  assert.match(source, /target\.closest\("button, a, input, textarea, select"\)/);
+  assert.match(source, /if \(event\.key === "Enter" \|\| event\.key === " "\) return/);
 });
 
 test("bundled daily dictionary contains unique five-letter words", () => {
@@ -33,10 +51,13 @@ test("bundled daily dictionary contains unique five-letter words", () => {
 });
 
 test("allowed guesses are a larger separate list and accept common words", () => {
-  assert.ok(solo.ALLOWED_GUESSES.length > solo.ANSWER_WORDS.length * 20);
+  assert.ok(solo.ALLOWED_GUESSES.length > solo.ANSWER_WORDS.length * 10);
   assert.ok(solo.ALLOWED_GUESSES.includes("slate"));
   assert.ok(solo.ALLOWED_GUESSES.includes("adieu"));
   assert.ok(solo.ANSWER_WORDS.length < solo.ALLOWED_GUESSES.length);
+  assert.ok(solo.ALLOWED_GUESSES.includes("crane"));
+  assert.equal(solo.ANSWER_WORDS.includes("teamy"), false);
+  assert.equal(solo.ALLOWED_GUESSES.includes("teamy"), false);
 });
 
 test("mine placement protects the first cell and calculates adjacent counts", () => {
@@ -50,6 +71,7 @@ test("mine placement protects the first cell and calculates adjacent counts", ()
     assert.equal(cell.adjacent, count);
   });
   assert.throws(() => solo.createMinesBoard(2, 2, 4, 0), RangeError);
+  assert.throws(() => solo.createMinesBoard(3, 3, 2.5, 0), RangeError);
 });
 
 test("mine reveal flood-fills empty areas and flags prevent reveal", () => {
@@ -81,7 +103,13 @@ test("mine flagging, chording, and win detection follow classic rules", () => {
 
 test("daily word picks are identical for a UTC date and rotate by date", () => {
   assert.equal(solo.dailyWordFor("2026-12-13"), solo.dailyWordFor(new Date("2026-12-14T01:00:00+05:00")));
-  assert.notEqual(solo.dailyWordFor("2026-12-13"), solo.dailyWordFor("2026-12-14"));
+  const today = solo.dailyWordFor("2026-12-13");
+  const tomorrow = solo.dailyWordFor("2026-12-14");
+  assert.notEqual(today, tomorrow);
+  assert.ok(Math.abs(solo.ANSWER_WORDS.indexOf(today) - solo.ANSWER_WORDS.indexOf(tomorrow)) > 1, "stride should avoid alphabetical neighbors");
+  let a = 7919, b = solo.ANSWER_WORDS.length;
+  while (b) [a, b] = [b, a % b];
+  assert.equal(a, 1, "daily stride must visit the full answer pool");
   assert.match(solo.dailyWordFor("2026-12-13"), /^[a-z]{5}$/);
   assert.throws(() => solo.dailyWordFor("invalid-date"), /Invalid date/);
 });

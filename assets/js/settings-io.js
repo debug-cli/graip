@@ -46,7 +46,7 @@
   const WISP_KEYS = ["graip_wispUrlSelected", "graip_wispUrlCustom"];
   const WISP_STATE_KEYS = ["graip_wispUrl", "graip_wispUrlFallback", "graip_wispUrlVerifiedAt"];
 
-  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum"];
+  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum", "jsonArray", "number"];
 
   /**
    * Every setting the site owns, grouped the way the Settings sidebar is.
@@ -85,6 +85,10 @@
     { key: "graip_gameStore", group: "gaming", label: "Game library", type: "token" },
     { key: "graip_useOverlay", group: "gaming", label: "Game overlay", type: "bool" },
     { key: "graip_confirmLeave", group: "gaming", label: "Confirm before leaving", type: "bool" },
+    { key: "graip_gamesFavorites", group: "gaming", label: "Favorite games", type: "jsonArray", optional: true },
+    { key: "graip_mines_best_beginner", group: "gaming", label: "Minesweeper beginner best", type: "number", optional: true },
+    { key: "graip_mines_best_intermediate", group: "gaming", label: "Minesweeper intermediate best", type: "number", optional: true },
+    { key: "graip_mines_best_expert", group: "gaming", label: "Minesweeper expert best", type: "number", optional: true },
 
     // ---------------------------------------------------------------- logging
     { key: "graip_verboseLogs", group: "logging", label: "Verbose logging", type: "bool", trueValue: "on", falseValue: "off" },
@@ -213,6 +217,16 @@
     if (/[\u0000-\u001f\u007f]/.test(text)) return { ok: false, reason: "value contains control characters" };
 
     switch (entry.type) {
+      case "jsonArray": {
+        let value;
+        try { value = Array.isArray(raw) ? raw : JSON.parse(text); } catch (_) { return { ok: false, reason: "expected a JSON list" }; }
+        if (!Array.isArray(value) || value.length > 500 || !value.every((item) => typeof item === "string" && item.length <= 200 && !/[\u0000-\u001f\u007f]/.test(item))) return { ok: false, reason: "expected a bounded list of names" };
+        return { ok: true, value: JSON.stringify(Array.from(new Set(value))) };
+      }
+      case "number": {
+        const value = Number(text);
+        return Number.isInteger(value) && value > 0 && value <= 86400 ? { ok: true, value: String(value) } : { ok: false, reason: "expected a positive time in seconds" };
+      }
       case "token":
         // Theme names, backend names, store ids: no slashes, no traversal.
         return /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,47}$/.test(text)

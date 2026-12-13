@@ -12,11 +12,10 @@
     <script src="/assets/js/log.js"></script>
     <script src="/assets/js/cloak.js"></script>
     <script src="/assets/js/colors.js"></script>
-    <script defer src="/assets/js/daily-word-guesses.js"></script>
     <script defer src="/assets/js/solo-game-logic.js"></script>
     <script defer src="/assets/js/daily-word.js"></script>
     <style>
-        body { min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; color: var(--text); background: var(--bg); }
+        body { min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; color: var(--text); background: transparent; }
         .word-page { width: min(520px, 100%); margin: 0 auto; text-align: center; }
         .word-heading { margin: 8px 0 2px; color: var(--bright-text); font-size: clamp(28px, 5vw, 42px); }
         .word-date { margin: 4px 0 14px; color: var(--text); }
@@ -49,7 +48,13 @@
             .word-key[data-wide="true"] { font-size: 10px; }
         }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+        .framed body { padding-top: 72px; }
+        .word-back { display: block; margin: 0 auto 0 0; }
+        @media (max-width: 640px) { body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
+        .word-tile.is-present { border-style: dashed; }
+        .word-tile.is-correct { box-shadow: inset 0 -4px 0 var(--bright-text); }
     </style>
+    <script>if (window.top !== window) document.documentElement.classList.add('framed');</script>
 </head>
 <body>
     <main class="word-page">
