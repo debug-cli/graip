@@ -30,6 +30,15 @@ test("favorite and recent storage tolerate corrupt or unavailable values", () =>
   assert.deepEqual(readList({ getItem() { throw new Error("blocked"); } }, "x"), []);
 });
 
+test("drawer initialization is lazy and observer-owned text updates are idempotent", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "assets/js/games-drawer.js"), "utf8");
+  assert.match(source, /let initialized = false/);
+  assert.match(source, /if \(initialized\) return true/);
+  assert.match(source, /openObserver\.observe\(gamesRoot, \{ attributes: true, attributeFilter: \["class"\] \}\)/);
+  assert.match(source, /if \(button\.textContent !== glyph\) button\.textContent = glyph/);
+  assert.match(source, /if \(relevant\) seedTiles\(\)/);
+});
+
 test("solo games are pinned into the library and resolve to real pages", () => {
   const root = path.join(__dirname, "..");
   const drawer = fs.readFileSync(path.join(root, "assets/js/games-drawer.js"), "utf8");

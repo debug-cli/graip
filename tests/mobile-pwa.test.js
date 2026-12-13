@@ -87,6 +87,9 @@ test("critical_pages_load_the_mobile_stylesheet", () => {
     "pages/play.html",
     "pages/vms.html",
     "pages/assistant.html",
+    "pages/tools.html",
+    "pages/minesweeper.html",
+    "pages/daily-word.html",
   ]) {
     assert.match(read(page), /\/assets\/css\/mobile\.css/, `${page} has no small-screen layout`);
   }
@@ -275,6 +278,24 @@ test("service_worker_reports_proxied_requests_to_the_page", () => {
     /\$graip\$log: \{[\s\S]{0,200}(password|token|cookie)/i,
     "log reports must not include credentials"
   );
+});
+
+test("service worker precaches the new tools and solo game pages and scripts", () => {
+  const worker = read("sw.js");
+  for (const asset of [
+    "/pages/tools.html",
+    "/pages/minesweeper.html",
+    "/pages/daily-word.html",
+    "/assets/js/games-drawer.js",
+    "/assets/js/tools.js",
+    "/assets/js/solo-game-logic.js",
+    "/assets/js/daily-word-guesses.js",
+    "/assets/js/minesweeper.js",
+    "/assets/js/daily-word.js",
+  ]) {
+    assert.ok(worker.includes(`"${asset}"`), `${asset} is missing from the offline shell list`);
+  }
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v12";/, "keep the existing cache name unless a schema/version change requires a bump");
 });
 
 test("library_tiles_have_a_placeholder_when_the_thumbnail_fails", () => {

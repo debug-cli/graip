@@ -2456,8 +2456,8 @@ span.online-count {
 
 .games-drawer-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .games-drawer-controls button {
-    min-height: 34px;
-    padding: 6px 13px;
+    min-height: 40px;
+    padding: 7px 13px;
     border: 1px solid var(--border-3);
     border-radius: 999px;
     color: var(--text);
@@ -2485,8 +2485,8 @@ span.online-count {
     z-index: 4;
     top: 7px;
     right: 8px;
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     border: 1px solid var(--border-3);
     border-radius: 50%;
@@ -2534,8 +2534,8 @@ span.online-count {
     }
     .games-wrapper > .games-container { top: auto; height: auto; }
     .games-drawer-tabs { gap: 4px; }
-    .games-drawer-controls button { min-height: 32px; padding: 5px 10px; font-size: 13px; }
+    .games-drawer-controls button { min-height: 40px; padding: 6px 10px; font-size: 13px; }
     .games-wrapper > .games-empty-state { inset: 55% 12px auto; }
-    .game-launch-card .game-favorite-toggle { top: 4px; right: 4px; width: 28px; height: 28px; font-size: 19px; }
+    .game-launch-card .game-favorite-toggle { top: 4px; right: 4px; width: 40px; height: 40px; font-size: 21px; }
     .game-launch-card .bg-img.app-image-missing { font-size: clamp(30px, 11vw, 64px); }
 }

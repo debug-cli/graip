@@ -31,8 +31,8 @@
         .mine-stat strong { color: var(--bright-text); }
         .mine-message { min-height: 24px; color: var(--bright-text); }
         .mine-board-scroll { max-width: 100%; overflow: auto; padding: 4px; }
-        .mine-board { --mine-cell-size: 34px; display: grid; gap: 3px; width: max-content; min-width: min-content; margin: 0 auto; padding: 8px; border: 1px solid var(--border-3); border-radius: 14px; background: var(--bg-2); }
-        .mine-cell { width: var(--mine-cell-size); height: var(--mine-cell-size); padding: 0; border: 1px solid var(--border-3); border-radius: 6px; color: var(--bright-text); background: var(--bg-3); font: inherit; font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer; touch-action: manipulation; }
+        .mine-board { --mine-cell-size: 40px; display: grid; gap: 3px; width: max-content; min-width: min-content; margin: 0 auto; padding: 8px; border: 1px solid var(--border-3); border-radius: 14px; background: var(--bg-2); }
+        .mine-cell { box-sizing: border-box; width: var(--mine-cell-size); height: var(--mine-cell-size); min-width: 40px; min-height: 40px; padding: 0; border: 1px solid var(--border-3); border-radius: 6px; color: var(--bright-text); background: var(--bg-3); font: inherit; font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer; touch-action: manipulation; }
         .mine-cell:hover:not(.is-open) { filter: brightness(1.12); }
         .mine-cell.is-open { border-color: var(--border-4); color: var(--bright-text); background: var(--bg); cursor: default; }
         .mine-cell.is-flagged { color: var(--accent); }
@@ -43,7 +43,7 @@
         .mine-help { margin: 14px auto; max-width: 650px; font-size: 14px; line-height: 1.5; }
         @media (max-width: 700px) {
             body { padding: 14px 8px 28px; }
-            .mine-board { --mine-cell-size: 29px; gap: 2px; padding: 5px; }
+            .mine-board { --mine-cell-size: 40px; gap: 2px; padding: 5px; }
             .mine-toolbar { gap: 7px; }
         }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } }

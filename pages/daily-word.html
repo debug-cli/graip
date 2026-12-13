@@ -12,6 +12,7 @@
     <script src="/assets/js/log.js"></script>
     <script src="/assets/js/cloak.js"></script>
     <script src="/assets/js/colors.js"></script>
+    <script defer src="/assets/js/daily-word-guesses.js"></script>
     <script defer src="/assets/js/solo-game-logic.js"></script>
     <script defer src="/assets/js/daily-word.js"></script>
     <style>
@@ -26,16 +27,16 @@
         .word-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
         .word-tile { display: grid; place-items: center; aspect-ratio: 1; border: 2px solid var(--border-3); border-radius: 10px; color: var(--bright-text); background: var(--bg-2); font-size: clamp(20px, 6vw, 30px); font-weight: 700; text-transform: uppercase; }
         .word-tile.is-filled { border-color: var(--border-2); }
-        .word-tile.is-correct { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 74%, var(--bg-3)); }
-        .word-tile.is-present { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 70%, var(--bg-3)); }
+        .word-tile.is-correct { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 74%, var(--bg-3)); }
+        .word-tile.is-present { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 70%, var(--bg-3)); }
         .word-tile.is-absent { border-color: var(--border-4); background: var(--bg-5, var(--bg)); color: var(--text); }
         .word-message { min-height: 24px; margin: 8px 0; color: var(--bright-text); }
         .word-keyboard { display: grid; gap: 7px; max-width: 510px; margin: 0 auto; }
         .word-key-row { display: flex; justify-content: center; gap: 5px; }
-        .word-key { flex: 1 1 0; min-width: 0; min-height: 47px; padding: 4px 5px; border: 1px solid var(--border-3); border-radius: 8px; color: var(--bright-text); background: var(--bg-2); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
-        .word-key[data-wide="true"] { flex: 1.6 1 0; font-size: 12px; }
-        .word-key.is-correct { background: color-mix(in srgb, var(--accent) 74%, var(--bg-3)); }
-        .word-key.is-present { background: color-mix(in srgb, var(--accent-2) 70%, var(--bg-3)); }
+        .word-key { box-sizing: border-box; flex: 0 0 40px; min-width: 40px; min-height: 44px; padding: 4px 5px; border: 1px solid var(--border-3); border-radius: 8px; color: var(--bright-text); background: var(--bg-2); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+        .word-key[data-wide="true"] { flex-basis: 104px; font-size: 12px; }
+        .word-key.is-correct { background: color-mix(in srgb, var(--accent-2) 74%, var(--bg-3)); }
+        .word-key.is-present { background: color-mix(in srgb, var(--accent) 70%, var(--bg-3)); }
         .word-key.is-absent { color: var(--text); background: var(--bg-5, var(--bg)); }
         .word-share { margin-top: 16px; }
         .word-share:disabled { opacity: .5; cursor: not-allowed; }

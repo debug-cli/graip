@@ -30,7 +30,7 @@
     try {
       const parsed = JSON.parse(root.localStorage.getItem(saveKey) || "null");
       if (parsed && Array.isArray(parsed.guesses)) {
-        guesses = parsed.guesses.map((word) => String(word).toLowerCase()).filter((word) => word.length === 5 && logic.WORDS.includes(word)).slice(0, 6);
+        guesses = parsed.guesses.map((word) => String(word).toLowerCase()).filter((word) => word.length === 5 && logic.ALLOWED_GUESSES.includes(word)).slice(0, 6);
       }
     } catch (_) { guesses = []; }
     completed = guesses.includes(answer) || guesses.length >= 6;
@@ -70,14 +70,17 @@
 
   function renderKeyboard() {
     keyboard.replaceChildren();
-    ["qwertyuiop", "asdfghjkl", "zxcvbnm"].forEach((letters, rowIndex) => {
+    ["qwertyu", "iopasdf", "ghjklzx", "cvbnm"].forEach((letters) => {
       const row = document.createElement("div");
       row.className = "word-key-row";
-      if (rowIndex === 2) addKey(row, "enter", "Enter", true);
       for (const letter of letters) addKey(row, letter, letter.toUpperCase(), false);
-      if (rowIndex === 2) addKey(row, "backspace", "⌫", true);
       keyboard.appendChild(row);
     });
+    const actions = document.createElement("div");
+    actions.className = "word-key-row word-key-actions";
+    addKey(actions, "enter", "Enter", true);
+    addKey(actions, "backspace", "Backspace", true);
+    keyboard.appendChild(actions);
   }
 
   function addKey(row, key, label, wide) {
@@ -118,7 +121,7 @@
     if (completed) return;
     const keyboardHadFocus = document.activeElement && document.activeElement.classList.contains("word-key");
     if (current.length !== 5) { message.textContent = "Enter a five-letter word."; return; }
-    if (!logic.WORDS.includes(current)) { message.textContent = "That word is not in the bundled list."; return; }
+    if (!logic.ALLOWED_GUESSES.includes(current)) { message.textContent = "That word is not in the allowed guess list."; return; }
     guesses.push(current);
     current = "";
     completed = guesses[guesses.length - 1] === answer || guesses.length >= 6;

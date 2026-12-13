@@ -19,6 +19,9 @@
   let timerId = null;
   let suppressClickIndex = -1;
   let suppressTimer = null;
+  let focusedIndex = -1;
+  let hoveredIndex = -1;
+  const pendingFlags = new Set();
 
   function logAction(description) {
     if (root.GraipLog && typeof root.GraipLog.action === "function") root.GraipLog.action("games", description);
@@ -52,7 +55,7 @@
     }, 250);
   }
 
-  function render() {
+  function render(focusIndex) {
     const settings = currentDifficulty();
     const total = settings.rows * settings.columns;
     boardEl.style.gridTemplateColumns = `repeat(${settings.columns}, var(--mine-cell-size))`;
@@ -64,6 +67,11 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "mine-cell";
+      button.dataset.index = String(index);
+      button.addEventListener("focus", () => { focusedIndex = index; });
+      button.addEventListener("blur", () => { if (focusedIndex === index) focusedIndex = -1; });
+      button.addEventListener("pointerenter", () => { hoveredIndex = index; });
+      button.addEventListener("pointerleave", () => { if (hoveredIndex === index) hoveredIndex = -1; });
       button.setAttribute("aria-label", `Row ${row}, column ${column}, ${cell.revealed ? cell.mine ? "mine" : cell.adjacent ? `${cell.adjacent} adjacent mines` : "empty" : cell.flagged ? "flagged" : "covered"}`);
       button.setAttribute("aria-rowindex", String(row));
       button.setAttribute("aria-colindex", String(column));
@@ -88,13 +96,6 @@
         event.preventDefault();
         flag(index);
       });
-      button.addEventListener("keydown", (event) => {
-        if (event.key.toLowerCase() === "f") {
-          event.preventDefault();
-          event.stopPropagation();
-          flag(index);
-        }
-      });
       let pressTimer = null;
       button.addEventListener("pointerdown", (event) => {
         if (event.pointerType === "mouse" || finished) return;
@@ -112,12 +113,16 @@
       }));
       boardEl.appendChild(button);
     }
-    const flags = board ? board.filter((cell) => cell.flagged).length : 0;
+    const flags = board ? board.filter((cell) => cell.flagged).length : pendingFlags.size;
     counterEl.textContent = String(settings.mines - flags);
     updateBest();
+    if (Number.isInteger(focusIndex) && !finished) {
+      const focusTarget = boardEl.querySelector(`[data-index="${focusIndex}"]`);
+      if (focusTarget) focusTarget.focus();
+    }
   }
 
-  function finish(status) {
+  function finish(status, focusIndex) {
     finished = true;
     if (startedAt) elapsed = Math.floor((Date.now() - startedAt) / 1000);
     timerEl.textContent = formatTime(elapsed);
@@ -135,7 +140,7 @@
       messageEl.textContent = "A mine! Start a new game to try again.";
       logAction("lose Minesweeper game");
     }
-    render();
+    render(focusIndex);
   }
 
   function checkWin() {
@@ -147,29 +152,52 @@
     const settings = currentDifficulty();
     if (!board) {
       board = logic.createMinesBoard(settings.rows, settings.columns, settings.mines, index);
+      pendingFlags.delete(index);
+      pendingFlags.forEach((flaggedIndex) => { board[flaggedIndex].flagged = true; });
+      pendingFlags.clear();
       startTimer();
       messageEl.textContent = "Find every safe square.";
     }
     const cell = board[index];
     if (cell.revealed) {
       const result = logic.chordReveal(board, settings.columns, index);
-      if (result.exploded) { finish("lost"); return; }
+      if (result.exploded) { finish("lost", index); return; }
     } else {
       const result = logic.revealCell(board, settings.columns, index);
-      if (result.exploded) { finish("lost"); return; }
+      if (result.exploded) { finish("lost", index); return; }
     }
-    if (logic.hasWon(board)) { finish("won"); return; }
-    render();
+    if (logic.hasWon(board)) { finish("won", index); return; }
+    render(index);
   }
 
   function flag(index) {
-    if (finished || !board || !logic.toggleFlag(board, index)) return;
+    if (finished) return;
+    if (!board) {
+      if (pendingFlags.has(index)) pendingFlags.delete(index);
+      else pendingFlags.add(index);
+      logAction("toggle Minesweeper flag");
+      render(index);
+      return;
+    }
+    if (!logic.toggleFlag(board, index)) return;
     logAction("toggle Minesweeper flag");
-    render();
+    render(index);
   }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() !== "f" || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    const eventCell = target && target.closest ? target.closest(".mine-cell") : null;
+    if (target && target.closest && target.closest("input, select, textarea, button") && !eventCell) return;
+    const index = eventCell ? Number(eventCell.dataset.index) : hoveredIndex >= 0 ? hoveredIndex : focusedIndex;
+    if (!Number.isInteger(index) || index < 0) return;
+    event.preventDefault();
+    flag(index);
+  });
 
   function newGame() {
     board = null;
+    pendingFlags.clear();
     finished = false;
     startedAt = 0;
     elapsed = 0;

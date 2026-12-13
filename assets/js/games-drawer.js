@@ -36,7 +36,6 @@
   const logic = { readList, writeList, filterGames };
   root.GraipGamesDrawerLogic = logic;
   if (typeof module !== "undefined" && module.exports) module.exports = logic;
-
   if (!root.document) return;
 
   const document = root.document;
@@ -47,6 +46,9 @@
 
   let view = "all";
   let activeQuery = "";
+  let initialized = false;
+  let containerObserver = null;
+  let openObserver = null;
   const pinned = [];
   const tabs = new Map();
 
@@ -57,38 +59,24 @@
   function currentGames() {
     return Array.from(container.querySelectorAll(".game-launch-card")).map((tile) => {
       const heading = tile.querySelector(".app-title-h2");
-      return {
-        tile,
-        name: heading ? heading.textContent : "",
-        key: tile.dataset.graipGameKey || "",
-      };
+      return { tile, name: heading ? heading.textContent : "", key: tile.dataset.graipGameKey || "" };
     });
   }
 
-  function gameKey(tile) {
-    return tile.dataset.graipGameKey || "";
-  }
-
+  function gameKey(tile) { return tile.dataset.graipGameKey || ""; }
   function stateList(key) {
     const store = storage();
     return store ? readList(store, key) : [];
   }
-
   function setStateList(key, values) {
     const store = storage();
     if (!store || !writeList(store, key, values)) {
-      if (root.GraipLog && typeof root.GraipLog.warn === "function") {
-        root.GraipLog.warn("games", "could not save library preference");
-      }
+      if (root.GraipLog && typeof root.GraipLog.warn === "function") root.GraipLog.warn("games", "could not save library preference");
     }
   }
-
   function logAction(description) {
-    if (root.GraipLog && typeof root.GraipLog.action === "function") {
-      root.GraipLog.action("games", description);
-    }
+    if (root.GraipLog && typeof root.GraipLog.action === "function") root.GraipLog.action("games", description);
   }
-
   function rememberRecent(key) {
     if (!key) return;
     const list = stateList(RECENT_KEY).filter((entry) => entry !== key);
@@ -106,19 +94,24 @@
       const button = tile.querySelector(".game-favorite-toggle");
       if (button) {
         const saved = favorites.includes(key);
-        button.setAttribute("aria-pressed", String(saved));
-        button.setAttribute("aria-label", `${saved ? "Remove" : "Add"} ${button.dataset.gameName} ${saved ? "from" : "to"} favorites`);
-        button.textContent = saved ? "★" : "☆";
+        const pressed = String(saved);
+        const label = `${saved ? "Remove" : "Add"} ${button.dataset.gameName} ${saved ? "from" : "to"} favorites`;
+        if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+        if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+        const glyph = saved ? "★" : "☆";
+        if (button.textContent !== glyph) button.textContent = glyph;
       }
     });
-    input.placeholder = `Filter ${games.length} games`;
-    input.setAttribute("aria-label", `Filter ${games.length} games`);
+    const placeholder = `Filter ${games.length} games`;
+    if (input.placeholder !== placeholder) input.placeholder = placeholder;
+    if (input.getAttribute("aria-label") !== placeholder) input.setAttribute("aria-label", placeholder);
     const empty = gamesRoot.querySelector(".games-empty-state");
     if (empty) {
       const nothing = empty.querySelector(".games-empty-message");
       const clear = empty.querySelector("button");
       empty.hidden = shown.size > 0;
-      if (nothing) nothing.textContent = `Nothing matches ${activeQuery ? `“${activeQuery}”` : view === "favorites" ? "your favorites" : "your recent games"}`;
+      const message = `Nothing matches ${activeQuery ? `“${activeQuery}”` : view === "favorites" ? "your favorites" : "your recent games"}`;
+      if (nothing && nothing.textContent !== message) nothing.textContent = message;
       if (clear) clear.hidden = !activeQuery;
     }
     const random = gamesRoot.querySelector("[data-games-random]");
@@ -168,9 +161,9 @@
       addTileFavorite(tile);
       const art = tile.querySelector(".bg-img");
       if (art && (art.classList.contains("app-image-missing") || art.dataset.graipMissing === "1")) {
-        const initial = (heading.textContent.trim().charAt(0) || "?").toLocaleUpperCase();
+        const initial = (name.trim().charAt(0) || "?").toLocaleUpperCase();
         if (art.textContent !== initial) art.textContent = initial;
-        art.setAttribute("aria-hidden", "true");
+        if (art.getAttribute("aria-hidden") !== "true") art.setAttribute("aria-hidden", "true");
       }
     });
     ensurePinned();
@@ -179,11 +172,13 @@
 
   function ensurePinned() {
     pinned.slice().reverse().forEach((entry) => {
-      if (Array.from(container.querySelectorAll("[data-graip-pinned]")).some((tile) => tile.dataset.graipPinned === entry.id)) return;
+      const exists = Array.from(container.querySelectorAll("[data-graip-pinned]")).some((tile) => tile.dataset.graipPinned === entry.id);
+      if (exists) return;
       const card = document.createElement("div");
       card.className = "app game-launch-card graip-pinned-game";
       card.dataset.graipPinned = entry.id;
       card.dataset.graipGameKey = `pinned:${entry.id}`;
+      card.dataset.graipGameName = entry.name;
       card.setAttribute("role", "button");
       card.setAttribute("tabindex", "0");
       card.setAttribute("aria-label", `Open ${entry.name}`);
@@ -214,6 +209,7 @@
   }
 
   function buildControls() {
+    if (gamesRoot.querySelector(".games-drawer-controls")) return;
     const controls = document.createElement("div");
     controls.className = "games-drawer-controls";
     controls.setAttribute("aria-label", "Game library filters");
@@ -274,47 +270,86 @@
     gamesRoot.appendChild(empty);
   }
 
-  buildControls();
-  input.placeholder = "Filter games";
-  input.oninput = null;
-  input.removeAttribute("oninput");
-  input.addEventListener("input", () => {
-    activeQuery = input.value;
-    refresh();
-  });
+  function observeContainer() {
+    if (containerObserver || typeof root.MutationObserver !== "function") return;
+    containerObserver = new root.MutationObserver((records) => {
+      const relevant = records.some((record) => {
+        if (record.type === "attributes") {
+          const target = record.target;
+          return target.closest && target.closest(".game-launch-card");
+        }
+        return Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some((node) => {
+          if (node.nodeType !== 1) return false;
+          return (node.matches && node.matches(".game-launch-card")) || (node.querySelector && node.querySelector(".game-launch-card"));
+        });
+      });
+      if (relevant) seedTiles();
+    });
+    containerObserver.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-graip-missing"] });
+  }
 
-  document.addEventListener("keydown", (event) => {
+  function initialize() {
+    if (initialized) return true;
+    if (!document.body || !gamesRoot.isConnected || !input.isConnected || !container.isConnected) return false;
+    initialized = true;
+    if (openObserver) openObserver.disconnect();
+    buildControls();
+    input.placeholder = "Filter games";
+    input.oninput = null;
+    input.removeAttribute("oninput");
+    input.addEventListener("input", () => {
+      activeQuery = input.value;
+      refresh();
+    });
+    document.addEventListener("click", (event) => {
+      const tile = event.target.closest && event.target.closest(".games-container .game-launch-card");
+      if (tile && !event.target.closest(".game-favorite-toggle")) rememberRecent(gameKey(tile));
+    }, true);
+    observeContainer();
+    seedTiles();
+    return true;
+  }
+
+  function onSlashShortcut(event) {
     const target = event.target;
     const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
-    if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !typing) {
-      event.preventDefault();
-      if (gamesRoot.classList.contains("settings-hidden") && typeof root.toggleGames === "function") root.toggleGames();
-      input.focus();
-      input.select();
-    }
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || typing) return;
+    event.preventDefault();
+    initialize();
+    if (gamesRoot.classList.contains("settings-hidden") && typeof root.toggleGames === "function") root.toggleGames();
+    input.focus();
+    input.select();
+  }
+  document.addEventListener("keydown", onSlashShortcut);
+  input.addEventListener("focus", initialize, { once: true });
+  document.addEventListener("click", (event) => {
+    const opener = event.target.closest && event.target.closest('nav a[data-page="games"]');
+    if (opener) root.setTimeout(() => {
+      if (gamesRoot.classList.contains("settings-shown")) initialize();
+    }, 0);
   });
 
-  document.addEventListener("click", (event) => {
-    const tile = event.target.closest && event.target.closest(".games-container .game-launch-card");
-    if (tile && !event.target.closest(".game-favorite-toggle")) rememberRecent(gameKey(tile));
-  }, true);
-
-  const observer = typeof root.MutationObserver === "function" ? new root.MutationObserver(seedTiles) : null;
-  if (observer) observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-graip-missing"] });
-  seedTiles();
+  if (typeof root.MutationObserver === "function") {
+    openObserver = new root.MutationObserver(() => {
+      if (gamesRoot.classList.contains("settings-shown")) initialize();
+    });
+    openObserver.observe(gamesRoot, { attributes: true, attributeFilter: ["class"] });
+  }
 
   root.GraipGamesDrawer = {
+    initialize,
     prependPinnedGames(entries) {
       if (!Array.isArray(entries)) return;
       entries.forEach((entry) => {
         if (!entry || !entry.id || !entry.name || !entry.page || pinned.some((item) => item.id === entry.id)) return;
         pinned.push({ id: String(entry.id), name: String(entry.name), page: String(entry.page) });
       });
-      seedTiles();
+      if (initialized) seedTiles();
     },
   };
   root.GraipGamesDrawer.prependPinnedGames([
     { id: "solo-minesweeper", name: "Minesweeper", page: "minesweeper" },
     { id: "solo-daily-word", name: "Daily Word", page: "daily-word" },
   ]);
+  if (gamesRoot.classList.contains("settings-shown")) initialize();
 })(typeof window !== "undefined" ? window : globalThis);

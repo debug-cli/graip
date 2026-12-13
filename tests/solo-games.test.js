@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+require("../assets/js/daily-word-guesses.js");
 const solo = require("../assets/js/solo-game-logic.js");
 
 function read(file) { return fs.readFileSync(path.join(__dirname, "..", file), "utf8"); }
@@ -15,9 +16,11 @@ test("solo game pages load mobile-friendly markup and their local scripts", () =
   assert.match(minesweeper, /\/assets\/js\/minesweeper\.js/);
   assert.match(minesweeper, /value="beginner"[\s\S]*value="intermediate"[\s\S]*value="expert"/);
   assert.match(read("assets/js/minesweeper.js"), /pointerdown/);
-  assert.match(read("assets/js/minesweeper.js"), /event\.key\.toLowerCase\(\) === "f"/);
+  assert.match(read("assets/js/minesweeper.js"), /event\.key\.toLowerCase\(\) !== "f"/);
+  assert.match(read("assets/js/minesweeper.js"), /hoveredIndex >= 0 \? hoveredIndex : focusedIndex/);
   assert.match(dailyWord, /\/assets\/css\/mobile\.css/);
   assert.match(dailyWord, /\/assets\/js\/daily-word\.js/);
+  assert.match(dailyWord, /daily-word-guesses\.js[\s\S]*solo-game-logic\.js/);
   assert.match(dailyWord, /id="word-keyboard"/);
   assert.match(dailyWord, /id="word-share-result"/);
 });
@@ -26,6 +29,13 @@ test("bundled daily dictionary contains unique five-letter words", () => {
   assert.ok(solo.WORDS.length >= 400);
   assert.equal(new Set(solo.WORDS).size, solo.WORDS.length);
   assert.ok(solo.WORDS.every((word) => /^[a-z]{5}$/.test(word)));
+});
+
+test("allowed guesses are a larger separate list and accept common words", () => {
+  assert.ok(solo.ALLOWED_GUESSES.length > solo.ANSWER_WORDS.length * 20);
+  assert.ok(solo.ALLOWED_GUESSES.includes("slate"));
+  assert.ok(solo.ALLOWED_GUESSES.includes("adieu"));
+  assert.ok(solo.ANSWER_WORDS.length < solo.ALLOWED_GUESSES.length);
 });
 
 test("mine placement protects the first cell and calculates adjacent counts", () => {
@@ -83,7 +93,7 @@ test("guess scoring handles duplicate letters without over-crediting", () => {
 
 test("daily sharing emits only the emoji grid and a spoiler-free score", () => {
   const result = solo.shareGrid(["zzzzz", "cigar"], "cigar", "2026-12-13");
-  assert.equal(result, "Daily Word 2026-12-13 2/6\n⬛⬛⬛⬛⬛\n🟩🟩🟩🟩🟩");
+  assert.equal(result, "Daily Word 2026-12-13 2/6\n⬛⬛⬛⬛⬛\n🟪🟪🟪🟪🟪");
   assert.doesNotMatch(result, /cigar/i);
-  assert.match(solo.shareGrid(["crane"], "cigar", "2026-12-13"), /1\/6/);
+  assert.ok(solo.shareGrid(["crane"], "cigar", "2026-12-13").includes("🟪🟦🟦⬛⬛"));
 });
