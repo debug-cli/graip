@@ -1,0 +1,255 @@
+(function (root) {
+  "use strict";
+
+  const encoder = () => new TextEncoder();
+
+  function base64Encode(value) {
+    const bytes = encoder().encode(String(value));
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
+  }
+
+  function base64Decode(value) {
+    const binary = atob(String(value).replace(/\s+/g, ""));
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  }
+
+  function randomIndex(max, cryptoObject) {
+    if (!cryptoObject || typeof cryptoObject.getRandomValues !== "function") throw new Error("Secure randomness is unavailable");
+    const range = 0x100000000;
+    const cutoff = range - (range % max);
+    const value = new Uint32Array(1);
+    do { cryptoObject.getRandomValues(value); } while (value[0] >= cutoff);
+    return value[0] % max;
+  }
+
+  function generatePassword(length, options, cryptoObject) {
+    const parsedLength = Number(length);
+    const size = Math.max(4, Math.min(128, Number.isFinite(parsedLength) ? Math.floor(parsedLength) : 16));
+    const sets = [];
+    if (options.lower !== false) sets.push("abcdefghijklmnopqrstuvwxyz");
+    if (options.upper) sets.push("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    if (options.numbers) sets.push("0123456789");
+    if (options.symbols) sets.push("!@#$%^&*()-_=+[]{};:,.?/");
+    if (!sets.length) throw new Error("Choose at least one character set");
+    const all = sets.join("");
+    const chars = [];
+    // Seed one character from each selected class, then shuffle to avoid a weak prefix pattern.
+    sets.slice(0, size).forEach((set) => chars.push(set[randomIndex(set.length, cryptoObject)]));
+    while (chars.length < size) chars.push(all[randomIndex(all.length, cryptoObject)]);
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = randomIndex(i + 1, cryptoObject);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join("");
+  }
+
+  function md5(input) {
+    const bytes = encoder().encode(String(input));
+    const bitLength = bytes.length * 8;
+    const paddedLength = (((bytes.length + 8) >>> 6) + 1) * 64;
+    const data = new Uint8Array(paddedLength);
+    data.set(bytes);
+    data[bytes.length] = 0x80;
+    const view = new DataView(data.buffer);
+    view.setUint32(paddedLength - 8, bitLength >>> 0, true);
+    view.setUint32(paddedLength - 4, Math.floor(bitLength / 0x100000000), true);
+
+    const shifts = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    const constants = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0);
+    let a0 = 0x67452301;
+    let b0 = 0xefcdab89;
+    let c0 = 0x98badcfe;
+    let d0 = 0x10325476;
+    const rotate = (value, amount) => (value << amount) | (value >>> (32 - amount));
+
+    for (let offset = 0; offset < data.length; offset += 64) {
+      let a = a0, b = b0, c = c0, d = d0;
+      const words = Array.from({ length: 16 }, (_, i) => view.getUint32(offset + i * 4, true));
+      for (let i = 0; i < 64; i++) {
+        let f, g, shiftGroup;
+        if (i < 16) { f = (b & c) | (~b & d); g = i; shiftGroup = 0; }
+        else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; shiftGroup = 4; }
+        else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) % 16; shiftGroup = 8; }
+        else { f = c ^ (b | ~d); g = (7 * i) % 16; shiftGroup = 12; }
+        const sum = (a + f + constants[i] + words[g]) | 0;
+        const rotated = rotate(sum, shifts[shiftGroup + (i % 4)]);
+        [a, d, c, b] = [d, c, b, (b + rotated) | 0];
+      }
+      a0 = (a0 + a) | 0;
+      b0 = (b0 + b) | 0;
+      c0 = (c0 + c) | 0;
+      d0 = (d0 + d) | 0;
+    }
+    return [a0, b0, c0, d0].map((word) => [0, 8, 16, 24].map((shift) => ((word >>> shift) & 255).toString(16).padStart(2, "0")).join("")).join("");
+  }
+
+  async function hash(value, algorithm, cryptoObject) {
+    const name = String(algorithm).toUpperCase();
+    if (name === "MD5") return md5(value);
+    if (!["SHA-1", "SHA-256"].includes(name)) throw new Error("Unsupported hash algorithm");
+    const provider = cryptoObject || (root.crypto && root.crypto.subtle ? root.crypto : null);
+    if (!provider || !provider.subtle) throw new Error("Web Crypto is unavailable in this context");
+    const digest = await provider.subtle.digest(name, encoder().encode(String(value)));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  function uuidV4(cryptoObject) {
+    if (!cryptoObject || typeof cryptoObject.getRandomValues !== "function") throw new Error("Secure randomness is unavailable");
+    const bytes = new Uint8Array(16);
+    cryptoObject.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  function formatJson(value) {
+    return JSON.stringify(JSON.parse(String(value)), null, 2);
+  }
+
+  function urlEncode(value) { return encodeURIComponent(String(value)); }
+  function urlDecode(value) { return decodeURIComponent(String(value)); }
+
+  function colorConvert(value) {
+    const input = String(value).trim();
+    let r, g, b;
+    const hex = input.match(/^#?([\da-f]{3}|[\da-f]{6})$/i);
+    const rgb = input.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*[\d.]+)?\s*\)$/i);
+    const hsl = input.match(/^hsla?\(\s*([\d.-]+)(?:deg)?\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%(?:\s*,\s*[\d.]+)?\s*\)$/i);
+    if (hex) {
+      let digits = hex[1];
+      if (digits.length === 3) digits = digits.split("").map((digit) => digit + digit).join("");
+      [r, g, b] = digits.match(/.{2}/g).map((part) => parseInt(part, 16));
+    } else if (rgb) {
+      [r, g, b] = rgb.slice(1, 4).map(Number);
+      if ([r, g, b].some((channel) => channel < 0 || channel > 255)) throw new Error("RGB channels must be between 0 and 255");
+    } else if (hsl) {
+      const hue = ((Number(hsl[1]) % 360) + 360) % 360 / 360;
+      const sat = Number(hsl[2]) / 100;
+      const light = Number(hsl[3]) / 100;
+      if (sat < 0 || sat > 1 || light < 0 || light > 1) throw new Error("HSL percentages must be between 0 and 100");
+      if (sat === 0) r = g = b = Math.round(light * 255);
+      else {
+        const q = light < 0.5 ? light * (1 + sat) : light + sat - light * sat;
+        const p = 2 * light - q;
+        const hueToRgb = (t) => {
+          if (t < 0) t += 1;
+          if (t > 1) t -= 1;
+          if (t < 1 / 6) return p + (q - p) * 6 * t;
+          if (t < 1 / 2) return q;
+          if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+          return p;
+        };
+        r = Math.round(hueToRgb(hue + 1 / 3) * 255);
+        g = Math.round(hueToRgb(hue) * 255);
+        b = Math.round(hueToRgb(hue - 1 / 3) * 255);
+      }
+    } else throw new Error("Enter a HEX, RGB, or HSL color");
+    const hexOut = `#${[r, g, b].map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+    const max = Math.max(r, g, b) / 255;
+    const min = Math.min(r, g, b) / 255;
+    const delta = max - min;
+    const light = (max + min) / 2;
+    let hue = 0, sat = 0;
+    if (delta) {
+      sat = delta / (1 - Math.abs(2 * light - 1));
+      if (max === r / 255) hue = ((g - b) / 255 / delta) % 6;
+      else if (max === g / 255) hue = (b - r) / 255 / delta + 2;
+      else hue = (r - g) / 255 / delta + 4;
+      hue = Math.round(hue * 60);
+      if (hue < 0) hue += 360;
+    }
+    return { hex: hexOut, rgb: `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`, hsl: `hsl(${hue}, ${Math.round(sat * 100)}%, ${Math.round(light * 100)}%)` };
+  }
+
+  const LOREM = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.";
+  function loremIpsum(count) {
+    const words = LOREM.replace(/[.,]/g, "").split(/\s+/);
+    const parsedCount = Number(count);
+    const amount = Math.max(1, Math.min(500, Number.isFinite(parsedCount) ? Math.floor(parsedCount) : 50));
+    return Array.from({ length: amount }, (_, index) => words[index % words.length]).join(" ") + ".";
+  }
+
+  const logic = { base64Encode, base64Decode, generatePassword, md5, hash, uuidV4, formatJson, urlEncode, urlDecode, colorConvert, loremIpsum };
+  root.GraipTools = logic;
+  if (typeof module !== "undefined" && module.exports) module.exports = logic;
+
+  if (!root.document) return;
+  const document = root.document;
+  const toolGrid = document.querySelector(".tools-grid");
+  const toast = document.querySelector(".tools-toast");
+  if (!toolGrid || !toast) return;
+
+  let toastTimer;
+  function showToast(message, isError) {
+    toast.textContent = message;
+    toast.classList.toggle("is-error", Boolean(isError));
+    toast.classList.add("is-visible");
+    root.clearTimeout(toastTimer);
+    toastTimer = root.setTimeout(() => toast.classList.remove("is-visible"), 2200);
+  }
+
+  async function copy(value) {
+    try {
+      if (!root.navigator || !root.navigator.clipboard || !root.navigator.clipboard.writeText) throw new Error("Clipboard permission unavailable");
+      await root.navigator.clipboard.writeText(value);
+      showToast("Copied to clipboard");
+    } catch (_) { showToast("Could not copy. Select and copy the result.", true); }
+  }
+
+  document.querySelectorAll("[data-tool-category]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const category = button.dataset.toolCategory;
+      document.querySelectorAll("[data-tool-category]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+      toolGrid.querySelectorAll("[data-category]").forEach((card) => {
+        card.hidden = category !== "all" && card.dataset.category !== category;
+      });
+    });
+  });
+
+  document.querySelectorAll("[data-copy]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const output = document.getElementById(button.dataset.copy);
+      if (output && output.value) copy(output.value);
+      else showToast("There is nothing to copy yet", true);
+    });
+  });
+
+  function value(id) { return document.getElementById(id).value; }
+  function output(id, text) { document.getElementById(id).value = text; }
+  function run(id, operation) {
+    const button = document.querySelector(`[data-run="${id}"]`);
+    if (!button) return;
+    button.addEventListener("click", async () => {
+      try { await operation(); }
+      catch (error) { showToast(error.message || "Could not complete this action", true); }
+    });
+  }
+
+  run("password", () => output("password-output", generatePassword(value("password-length"), {
+    lower: document.getElementById("password-lower").checked,
+    upper: document.getElementById("password-upper").checked,
+    numbers: document.getElementById("password-numbers").checked,
+    symbols: document.getElementById("password-symbols").checked,
+  }, root.crypto)));
+  run("base64-encode", () => output("base64-output", base64Encode(value("base64-input"))));
+  run("base64-decode", () => output("base64-output", base64Decode(value("base64-input"))));
+  run("hash", async () => output("hash-output", await hash(value("hash-input"), value("hash-algorithm"), root.crypto)));
+  run("uuid", () => output("uuid-output", uuidV4(root.crypto)));
+  run("json", () => output("json-output", formatJson(value("json-input"))));
+  run("url-encode", () => output("url-output", urlEncode(value("url-input"))));
+  run("url-decode", () => output("url-output", urlDecode(value("url-input"))));
+  run("color", () => {
+    const converted = colorConvert(value("color-input"));
+    output("color-hex", converted.hex);
+    output("color-rgb", converted.rgb);
+    output("color-hsl", converted.hsl);
+    document.querySelector(".color-preview").style.backgroundColor = converted.hex;
+  });
+  run("lorem", () => output("lorem-output", loremIpsum(value("lorem-count"))));
+})(typeof window !== "undefined" ? window : globalThis);
