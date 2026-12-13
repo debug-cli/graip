@@ -124,7 +124,7 @@ function tabsHarness(mode='On',memory=4) {
   context.setInterval=fn=>{interval=fn;};
   vm.runInContext(`var aTab=1; var bTabs=[{id:1,url:'https://one.example'},{id:2,url:'https://two.example',inactiveAt:Date.now()-601000},{id:3,url:'https://three.example',inactiveAt:Date.now()-1000}]; var scramjetFrames=new Map([[2,{}]]); var switched=[]; function switchTab(id){aTab=id;switched.push(id);} function newTab(){} function go(){}`,context);
   const source=read('assets/js/browserfunctions.js');
-  vm.runInContext(source.slice(source.indexOf('/* Shell-facing adapter:')),context);
+  vm.runInContext(source.slice(source.indexOf('function stripSettingsParams()')),context);
   return {context,frames,run:()=>interval(),key:e=>key(e)};
 }
 test('sleep timer unloads only eligible background frames and deregisters Scramjet state',()=>{
@@ -266,9 +266,10 @@ test('m12-4: notes textarea enforces the storage limit in the UI',()=>{
   const js=read('assets/js/workspace.js');
   assert.ok(js.includes("'maxlength':'8000'"));
 });
-test('m12-6: palette guards empty results and stacked dialogs',()=>{
+test('m12-6/m3-3: palette guards empty results and stacked dialogs',()=>{
   const js=read('assets/js/workspace.js');
   assert.ok(js.includes("if(!results.length) return;"));
+  assert.ok(js.includes("if($('dialog.ws-dialog[open]'))return;e.preventDefault();palette();"));
 });
 test('M12-1: sidebar reserves space for full-screen pages',()=>{
   const css=read('assets/css/workspace.css');
@@ -298,4 +299,101 @@ test('n12-1/n12-2: hidden and reduced-motion rules stay scoped',()=>{
   assert.doesNotMatch(css,/^\[hidden\] \{ display:none !important; \}/m);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\) \{ #ws-snow \{ display:none; \} #ws-snow i,/);
   assert.ok(!/@media\(prefers-reduced-motion:reduce\) \{ #ws-snow \{ display:none; \} \* \{/.test(css));
+});
+
+test('B3-1: renderGames unwraps shuffle and opens suggested games via play()',()=>{
+  const js=read('assets/js/workspace.js');
+  // The shuffle wrapper {g,n} must be mapped back to the game object before use.
+  assert.ok(js.includes(".map(x=>x.g)"));
+  // Suggested (non-recent) games must call play(g), not openPage(url).
+  assert.ok(js.includes("useRecent?openPage(g.url.replace('/pages/','')):play(g)"));
+  assert.ok(!js.includes("games.forEach(g=>button(g.name,()=>openPage(g.url.replace('/pages/','')),row))"));
+});
+test('CR-1: recents reject javascript: launch targets after decoding',()=>{
+  const {api}=vm.runInNewContext(read('assets/js/workspace-core.js')+'\n({api:GraipWorkspaceCore})',{URL});
+  assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=javascript%3Aalert(1)'}]),false);
+  assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=data:text/html,<script>'}]),false);
+  assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=https://example.com/game'}]),true);
+  assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=/stores/game/'}]),true);
+  assert.equal(api.valid('recents',[{name:'Game',url:'/pages/play.html?launch=game.html'}]),true);
+});
+test('CR-2: save merges over storage instead of writing a stale copy',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("let latest = prefs;"));
+  assert.ok(js.includes("latest = C.parse(root.localStorage.getItem('graip_workspace'))"));
+  assert.ok(js.includes("const next = {...latest,[key]:value}"));
+});
+test('CR-3: mobile home margin reset beats the desktop sidebar offset',()=>{
+  const css=read('assets/css/workspace.css');
+  assert.match(css,/@media\(max-width:900px\)[\s\S]*body:has\(> nav\.ws-sidebar\) #homeContent:has\(#ws-home\)[\s\S]*margin-left:0/);
+});
+test('CR-4: search preview guards blocked storage',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("let engine='Google';try{engine=root.localStorage.getItem('graip_searchEngine')||'Google';}catch(_)"));
+});
+test('CR-5: mobile sidebar display is not forced with !important',()=>{
+  const css=read('assets/css/workspace.css');
+  assert.ok(!css.includes('body > nav.ws-sidebar { top:auto; bottom:8px; left:8px; right:8px; width:auto; height:56px; padding:3px; display:flex !important; }'));
+  assert.match(css,/body > nav\.ws-sidebar \{ top:auto; bottom:8px;[^}]*display:flex; \}/);
+});
+test('CR-6: search engines map Ecosia, Wikipedia and Custom to their own URLs',()=>{
+  const js=read('assets/js/browserfunctions.js');
+  assert.ok(js.includes('se === "Ecosia"'));
+  assert.ok(js.includes('se === "Wikipedia"'));
+  assert.ok(js.includes('Custom: use the saved template'));
+  assert.ok(js.includes('Ecosia: "https://www.ecosia.org/search?q="'));
+  assert.ok(js.includes('Wikipedia: "https://en.wikipedia.org/w/index.php?search="'));
+});
+test('CR-7: newtab search falls back to direct navigation without parent rSearch',()=>{
+  const html=read('newtab.html');
+  assert.ok(html.includes("if (parent.rSearch) { parent.rSearch(query); return; }"));
+  assert.ok(html.includes("window.location.href = url"));
+});
+test('CR-8: tab adapter guards nested refresh, saves URL before sleep, resets split timer, refreshes on close',()=>{
+  const js=read('assets/js/browserfunctions.js');
+  assert.ok(js.includes("if (refreshing) return;"));
+  assert.ok(js.includes("if(!tab.restoreUrl)tab.restoreUrl=tab.url"));
+  assert.ok(js.includes("if(split && tab.id===partner){tab.inactiveAt=0;return;}"));
+  assert.ok(js.includes("removeTabElements(tId);\n  typeof window !== \"undefined\" && window.GraipTabs && window.GraipTabs.refresh();"));
+});
+test('CR-9: colors loads core on update, clears font class; cloak retries after blocked popup',()=>{
+  const colors=read('assets/js/colors.js');
+  assert.ok(colors.includes("function loadCore()"));
+  assert.ok(colors.includes("else loadCore()"));
+  assert.ok(colors.includes("document.documentElement.classList.toggle('ws-custom-font', !!prefs.font)"));
+  const cloak=read('assets/js/cloak.js');
+  assert.ok(cloak.includes("autoGesture = false;\n      autoPending = false;"));
+  assert.ok(cloak.includes("frame.contentWindow.addEventListener"));
+});
+test('m3-2: standalone newtab loads the game catalog',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(!js.includes("if(host()===root){renderGames();return;}"));
+});
+test('m3-4: decoy redirect forwards only settings and section',()=>{
+  const html=read('index.html');
+  const block=html.slice(html.indexOf('if (!params.get("launch") && !params.get("settings")) {'),html.indexOf('</script>',html.indexOf('if (!params.get("launch") && !params.get("settings")) {')));
+  assert.ok(block.includes('keep.set("settings"'));
+  assert.ok(block.includes('keep.set("section"'));
+  assert.ok(!block.includes('window.location.search'));
+});
+test('m3-5: settings params are stripped from the URL after use',()=>{
+  const js=read('assets/js/browserfunctions.js');
+  assert.ok(js.includes('function stripSettingsParams()'));
+  assert.ok(js.includes('stripSettingsParams };'));
+  const html=read('index.html');
+  assert.ok(html.includes('stripSettingsParams()'));
+});
+test('m3-8: MutationObserver is scoped to the relevant containers',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("['.settings-container','.games-wrapper','.apps-wrapper','.partners-wrapper','.browser-container'].forEach"));
+  assert.ok(!js.includes("observer.observe(d.body,{subtree:true,attributes:true,attributeFilter:['class','style']})"));
+});
+test('m3-9: AGENTS.md cache table matches SHELL_CACHE',()=>{
+  const agents=read('AGENTS.md');
+  assert.ok(agents.includes('graip-shell-v13'));
+  assert.ok(!agents.includes('graip-shell-v12'));
+});
+test('m3-12: browser toolbar stays above Home content for the bookmark star',()=>{
+  const css=read('assets/css/workspace.css');
+  assert.match(css,/\.browser-buttons,\.browser-controls \{ z-index:2; \}/);
 });

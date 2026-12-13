@@ -643,13 +643,27 @@ ${extraCss || ""}
             try { target.addEventListener(type, gesture, { once: true, capture: true }); } catch (_) { /* odd embeddings */ }
           });
         });
+        // A click inside #contentFrame may not reach the shell document; if the
+        // frame is same-origin, listen inside it too.
+        try {
+          const frame = global.document.querySelector("#contentFrame");
+          if (frame && frame.contentWindow && frame.contentWindow.addEventListener) {
+            ["click", "pointerdown", "keydown"].forEach((type) => {
+              frame.contentWindow.addEventListener(type, gesture, { once: true, capture: true });
+            });
+          }
+        } catch (_) { /* cross-origin frame: ignore */ }
       }
       return false;
     }
 
     const win = global.open("about:blank", "_blank");
     if (!win) {
+      // The popup was blocked: allow the next gesture to try again instead of
+      // giving up for the rest of the tab's lifetime.
       log("warn", "auto about:blank blocked by the popup blocker");
+      autoGesture = false;
+      autoPending = false;
       return false;
     }
 

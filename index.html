@@ -59,7 +59,11 @@
         window.graipBootParams = new URLSearchParams(window.location.search);
         const params = window.graipBootParams;
         if (!params.get("launch") && !params.get("settings")) {
-            window.location.replace('/start.html' + window.location.search);
+            const keep = new URLSearchParams();
+            if (params.get("settings")) keep.set("settings", params.get("settings"));
+            if (params.get("section")) keep.set("section", params.get("section"));
+            const qs = keep.toString();
+            window.location.replace('/start.html' + (qs ? '?' + qs : ''));
         }
     </script>
     <meta name="title" content="Graip">
@@ -1796,7 +1800,11 @@ window.graipStartFog && window.graipStartFog()
             sessionStorage.removeItem("graip_skipLeaveGuard")
             const params = window.graipBootParams || new URLSearchParams(window.location.search)
             if (!params.get("launch") && !params.get("settings")) {
-                window.location.href = "/start.html" + window.location.search
+                const keep = new URLSearchParams();
+                if (params.get("settings")) keep.set("settings", params.get("settings"));
+                if (params.get("section")) keep.set("section", params.get("section"));
+                const qs = keep.toString();
+                window.location.href = "/start.html" + (qs ? "?" + qs : "")
             }
             if (params.get("page") && params.get("launch")) {
                 navTo(params.get("page"))
@@ -1810,6 +1818,16 @@ window.graipStartFog && window.graipStartFog()
                 toggleSettings()
                 if (settingsSection) {
                     switchSettingsPage(settingsSection)
+                }
+                // The shell has consumed the deep link; keep the address bar clean.
+                if (window.GraipTabs && typeof window.GraipTabs.stripSettingsParams === 'function') {
+                    window.GraipTabs.stripSettingsParams();
+                } else if (window.history && window.history.replaceState) {
+                    const here = new URL(window.location.href);
+                    const keep = new URLSearchParams();
+                    if (here.searchParams.get("launch")) keep.set("launch", "1");
+                    const qs = keep.toString();
+                    window.history.replaceState({}, "", here.pathname + (qs ? "?" + qs : "") + here.hash);
                 }
             }
         })

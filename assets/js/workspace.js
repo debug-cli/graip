@@ -11,7 +11,11 @@
   const host = () => { try { return !shell() && root.parent !== root && root.parent.GraipWorkspace ? root.parent : root; } catch (_) { return root; } };
   function save(key,value) {
     if (!C.valid(key,value)) return false;
-    const next = {...prefs,[key]:value};
+    // Re-read storage so a save in this tab merges over another tab's update
+    // instead of writing a stale copy that wipes notes, tasks or bookmarks.
+    let latest = prefs;
+    try { latest = C.parse(root.localStorage.getItem('graip_workspace')); } catch (_) { /* keep cached */ }
+    const next = {...latest,[key]:value};
     if (JSON.stringify(next).length > 48000) { status('Workspace storage limit reached. Remove some saved items first.'); return false; }
     try { root.localStorage.setItem('graip_workspace',JSON.stringify(next)); prefs = next;
       if(key==='theme' && root.localStorage.getItem('graip_theme')!==value){
@@ -188,7 +192,7 @@
     button('Copy share code',async()=>{try{await root.navigator.clipboard.writeText(C.encode(currentLook()));status('Appearance code copied.');}catch(_){const box=dialog('Appearance share code');const code=el('textarea',C.encode(currentLook()),{'aria-label':'Share code'});box.append(code);code.select();}},g);
     button('Import code',()=>{const box=dialog('Import appearance code');const code=field(box,'Appearance code',el('textarea'));const message=el('p','',{role:'status'});box.append(message);button('Import',()=>{try{const look=C.decode(code.value);Object.entries(look).forEach(([k,v])=>save(k,v));applyAppearance();box.close();}catch(_){message.textContent='Invalid appearance code. No settings changed.';}},box);},g);
     g=group('Home and new tab');[['shortcuts','Show shortcuts'],['clock','Show clock'],['todo','Show to-do list'],['notes','Show notes'],['pill','Top-center clock pill']].forEach(([k,l])=>setting(g,k,l));g.append(el('p','Drag widgets by their headers; resize from their lower-right corners. Focus a widget and use arrows to move; Shift+arrows resizes it.'));
-    g=group('Search and disguise');const template=setting(g,'searchTemplate','Custom search URL template (%s)');const preview=el('p','',{id:'ws-search-preview'});g.append(preview); const updatePreview=()=>{preview.textContent='Preview: '+C.search('hello world',root.localStorage.getItem('graip_searchEngine')||'Google',template.value);};template.addEventListener('input',updatePreview);d.addEventListener('searchEngineUpdated',updatePreview);updatePreview();
+    g=group('Search and disguise');const template=setting(g,'searchTemplate','Custom search URL template (%s)');const preview=el('p','',{id:'ws-search-preview'});g.append(preview); const updatePreview=()=>{let engine='Google';try{engine=root.localStorage.getItem('graip_searchEngine')||'Google';}catch(_){/* storage blocked: preview still works */}preview.textContent='Preview: '+C.search('hello world',engine,template.value);};template.addEventListener('input',updatePreview);d.addEventListener('searchEngineUpdated',updatePreview);updatePreview();
     button('Use Custom tab disguise',()=>{try{root.localStorage.setItem('graip_cloakProfile','Custom');root.localStorage.setItem('decoy','Custom');root.GraipCloak && root.GraipCloak.applyCloak('Custom');status('Custom disguise selected.');}catch(_){status('Storage unavailable.');}},g);
     const title=setting(g,'disguiseTitle','Custom tab title'), icon=setting(g,'disguiseIcon','Custom favicon URL (http/https or base64 raster image)');[title,icon].forEach(n=>n.addEventListener('change',()=>root.GraipCloak && root.GraipCloak.applyCloak()));
     setting(g,'hideAway','Hide when you switch away');setting(g,'masking','UI character masking (0–3)');g.append(el('p','Masking is cosmetic, not a privacy or filtering guarantee. Editable text, URLs, games and page content are never rewritten. Auto cover uses Auto about:blank in Cloaking; it runs on your first click and uses the panic destination.'));
@@ -211,7 +215,7 @@
   function renderOrder(){const list=$('#ws-order');if(!list)return;list.replaceChildren(el('h3','Sidebar order'));const order=[...prefs.order.filter(i=>i<navEntries.length),...navEntries.map((_,i)=>i).filter(i=>!prefs.order.includes(i))];order.filter(id=>navEntries[id]).forEach((id,i)=>{const row=el('div',null,{class:'ws-row'});row.append(el('span',navEntries[id].textContent));[-1,1].forEach(delta=>{const b=button(delta<0?'Move up':'Move down',()=>{const next=[...order];[next[i],next[i+delta]]=[next[i+delta],next[i]];save('order',next);applySidebar();renderOrder();},row);b.setAttribute('aria-label',(delta<0?'Move up ':'Move down ')+navEntries[id].textContent);b.disabled=i+delta<0||i+delta>=order.length;});list.append(row);});const reset=button('Reset order',()=>{save('order',[]);applySidebar();renderOrder();},list);reset.disabled=!prefs.order.length;list.append(el('p','Move controls are disabled at the ends. Reset is available after changing the order.'));}
   function rememberGame(g){const url='/pages/play.html?launch='+encodeURIComponent(g.url)+'&graipOverlay=1';save('recents',[{name:g.name,url},...prefs.recents.filter(r=>r.url!==url)].slice(0,12));renderGames();}
   function play(g){rememberGame(g);openPage('play.html?launch='+encodeURIComponent(g.url)+'&graipOverlay=1');}
-  function renderGames(){const row=$('#ws-games');if(!row)return;const standalone=host()===root;const games=prefs.recents.length?prefs.recents.slice(0,4):((host().graipGames||[]).length?host().graipGames:(root.graipGames||[])).filter(g=>g&&g.name&&g.url).map(g=>({g,n:Math.random()})).sort((a,b)=>a.n-b.n).slice(0,4);row.replaceChildren();if(games.length){row.append(el('h3',prefs.recents.length?'Keep playing':'Games to try'));games.forEach(g=>button(g.name,()=>openPage(g.url.replace('/pages/','')),row));}if(!standalone)button('All games',()=>openPage('games'),row);}
+  function renderGames(){const row=$('#ws-games');if(!row)return;const standalone=host()===root;const recent=prefs.recents.slice(0,4);const suggested=((host().graipGames||[]).length?host().graipGames:(root.graipGames||[])).filter(g=>g&&g.name&&g.url).map(g=>({g,n:Math.random()})).sort((a,b)=>a.n-b.n).slice(0,4).map(x=>x.g);const useRecent=recent.length>0;const games=useRecent?recent:suggested;row.replaceChildren();if(games.length){row.append(el('h3',useRecent?'Keep playing':'Games to try'));games.forEach(g=>button(g.name,()=>useRecent?openPage(g.url.replace('/pages/','')):play(g),row));}if(!standalone)button('All games',()=>openPage('games'),row);}
   function renderHome(){const home=$('#homeContent');if(!home)return;
     // Keep the original hero centered in its own viewport-height flow region.
     // Workspace widgets follow it rather than changing the hero's anchor.
@@ -243,7 +247,6 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
   }
   let catalogPromise;
   function loadSuggestions(){
-    if(host()===root){renderGames();return;}
     if(shell() || ((host().graipGames||[]).length?host().graipGames:(root.graipGames||[])).length){renderGames();return;}
     // A new tab may load before the parent catalog or without a shell at all.
     // Fetch only our selected first-party manifest; never a user-supplied URL.
@@ -256,8 +259,15 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
     }
     return catalogPromise;
   }
-  function init(){if(!$('#homeContent'))return;setupSidebar();renderSettings();renderHome();applyAppearance();loadSuggestions();const h=host();if(h!==root){try{h.document.addEventListener('graipGamesReady',renderGames);root.addEventListener('pagehide',()=>h.document.removeEventListener('graipGamesReady',renderGames),{once:true});}catch(_){}}if(shell()){const tools=$('.browser-buttons .hcontainer');if(tools){const star=button('☆',addBookmark,tools);star.title='Add bookmark';star.setAttribute('aria-label','Add bookmark');const split=button('◫',()=>root.GraipTabs && root.GraipTabs.toggleSplit(),tools);split.title='Toggle split view';split.setAttribute('aria-label','Toggle split view');button('⌘',palette,tools).setAttribute('aria-label','Command palette');}d.addEventListener('keydown',e=>{const typing=e.target && (e.target.closest('input,textarea,select,[contenteditable="true"]'));if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();palette();}if((e.ctrlKey||e.metaKey)&&e.key==='.'){e.preventDefault();dockOpen=!dockOpen;renderPill();}if(e.key==='/'&&!typing&&!$('dialog[open]')&&!e.defaultPrevented){const n=$('.games-wrapper.settings-shown #games-search')||($('#homeContent').style.display!=='none'?$('#homesearch'):null);if(n){e.preventDefault();n.focus();}}});d.addEventListener('visibilitychange',()=>d.hidden?coverAway():uncover());d.addEventListener('graipGamesReady',renderGames);
-      if(root.MutationObserver){const observer=new root.MutationObserver(syncHomeVisibility);observer.observe(d.body,{subtree:true,attributes:true,attributeFilter:['class','style']});syncHomeVisibility();}
+  function init(){if(!$('#homeContent'))return;setupSidebar();renderSettings();renderHome();applyAppearance();loadSuggestions();const h=host();if(h!==root){try{h.document.addEventListener('graipGamesReady',renderGames);root.addEventListener('pagehide',()=>h.document.removeEventListener('graipGamesReady',renderGames),{once:true});}catch(_){}}if(shell()){const tools=$('.browser-buttons .hcontainer');if(tools){const star=button('☆',addBookmark,tools);star.title='Add bookmark';star.setAttribute('aria-label','Add bookmark');const split=button('◫',()=>root.GraipTabs && root.GraipTabs.toggleSplit(),tools);split.title='Toggle split view';split.setAttribute('aria-label','Toggle split view');button('⌘',palette,tools).setAttribute('aria-label','Command palette');}d.addEventListener('keydown',e=>{const typing=e.target && (e.target.closest('input,textarea,select,[contenteditable="true"]'));if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){if($('dialog.ws-dialog[open]'))return;e.preventDefault();palette();}if((e.ctrlKey||e.metaKey)&&e.key==='.'){e.preventDefault();dockOpen=!dockOpen;renderPill();}if(e.key==='/'&&!typing&&!$('dialog[open]')&&!e.defaultPrevented){const n=$('.games-wrapper.settings-shown #games-search')||($('#homeContent').style.display!=='none'?$('#homesearch'):null);if(n){e.preventDefault();n.focus();}}});d.addEventListener('visibilitychange',()=>d.hidden?coverAway():uncover());d.addEventListener('graipGamesReady',renderGames);
+      if(root.MutationObserver){
+        const observer=new root.MutationObserver(syncHomeVisibility);
+        // Only watch the containers whose class/style changes affect Home visibility.
+        ['.settings-container','.games-wrapper','.apps-wrapper','.partners-wrapper','.browser-container'].forEach(sel=>{
+          const n=$(sel);if(n)observer.observe(n,{subtree:true,attributes:true,attributeFilter:['class','style']});
+        });
+        syncHomeVisibility();
+      }
 d.addEventListener('themeUpdated',e=>{if(C.valid('theme',e.detail))save('theme',e.detail);});if(!prefs.tourDone)tour();}
     if(root.matchMedia){['(prefers-reduced-motion: reduce)','(prefers-color-scheme: light)'].forEach(q=>{const m=root.matchMedia(q);m.addEventListener && m.addEventListener('change',applyAppearance);});}const reduced=$('#reduce-motion-toggle');if(reduced)reduced.addEventListener('change',renderSnow);root.setInterval(tick,1000);
   }
