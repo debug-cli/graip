@@ -39,6 +39,7 @@
    * fake tab is not just a title: it looks like the site the tab claims to be.
    */
   const PROFILES = {
+    Custom: { title: "Document", icon: "https://docs.google.com/favicon.ico", page: "document" },
     None: {
       title: "graip",
       icon: "/assets/img/fav.png?v=12",
@@ -188,7 +189,16 @@
 
   function profile(name) {
     const key = Object.prototype.hasOwnProperty.call(PROFILES, name) ? name : "None";
-    return Object.assign({ id: key }, PROFILES[key]);
+    const result = Object.assign({ id: key }, PROFILES[key]);
+    if (key === "Custom") {
+      try {
+        const prefs = JSON.parse(read("graip_workspace", "{}"));
+        if (typeof prefs.disguiseTitle === "string" && prefs.disguiseTitle.length <= 120 && !/[<>\x00-\x1f]/.test(prefs.disguiseTitle)) result.title = prefs.disguiseTitle;
+        const icon = prefs.disguiseIcon;
+        if (typeof icon === "string" && icon.length <= 12000 && (/^https?:\/\/[^\s]+$/i.test(icon) || /^data:image\/(png|jpeg|gif|webp|x-icon);base64,[a-z\d+/=]+$/i.test(icon))) result.icon = icon;
+      } catch (_) { /* invalid optional preference */ }
+    }
+    return result;
   }
 
   /**
@@ -237,7 +247,7 @@
     write(KEYS.cloakTitle, chosen.title);
     write(KEYS.cloakIcon, chosen.icon);
     write(KEYS.profile, key);
-    log("debug", `cloak applied: ${key}`, { title: chosen.title });
+    log("debug", `cloak applied: ${key}`);
     return chosen;
   }
 
@@ -602,7 +612,7 @@ ${extraCss || ""}
     }
 
     log("info", "about:blank opened", { cloak: disguise });
-    global.location.replace("https://classroom.google.com/");
+    global.location.replace(targetUrl());
     return true;
   }
 
@@ -612,11 +622,20 @@ ${extraCss || ""}
    *
    * @returns {boolean} whether the redirect ran
    */
+  let autoPending = false, autoGesture = false;
   function autoAboutBlank() {
     if (global.self !== global.top) return false;
     if (read("graip_autoAB", "no") !== "yes") return false;
     if (global.sessionStorage && global.sessionStorage.getItem("graip_abOpened") === "1") {
       // Already cloaked in this tab; do not loop on every navigation.
+      return false;
+    }
+
+    if (global.document && !autoGesture) {
+      if (!autoPending) {
+        autoPending = true;
+        global.document.addEventListener("click", () => { autoGesture = true; autoPending = false; autoAboutBlank(); }, { once: true });
+      }
       return false;
     }
 
@@ -641,7 +660,7 @@ ${extraCss || ""}
       win.opener = null;
       if (global.sessionStorage) global.sessionStorage.setItem("graip_abOpened", "1");
       log("info", "auto about:blank opened", { cloak });
-      global.location.replace("https://classroom.google.com/");
+      global.location.replace(targetUrl());
       return true;
     } catch (error) {
       log("error", "auto about:blank failed", error);

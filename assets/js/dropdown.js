@@ -95,6 +95,9 @@ const allSearchEngineOptions = [
   "Google",
   "Bing",
   "Startpage",
+  "Ecosia",
+  "Wikipedia",
+  "Custom",
 ];
 const allDecoyOptions = Object.keys(decoyPresets);
 
@@ -361,7 +364,7 @@ createSelector(
   allSearchEngineOptions,
   appSettings.searchEngine,
   "graip_searchEngine",
-  null,
+  "searchEngineUpdated",
   "Successfully updated Search Engine!"
 );
 
