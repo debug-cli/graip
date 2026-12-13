@@ -24,7 +24,7 @@ test("solo game pages load mobile-friendly markup and their local scripts", () =
   assert.match(dailyWord, /\/assets\/css\/mobile\.css/);
   assert.match(dailyWord, /\/assets\/js\/daily-word\.js/);
   assert.match(read("assets/js/daily-word.js"), /daily-word-allowed\.txt/);
-  assert.match(dailyWord, /id="word-keyboard"/);
+  assert.match(dailyWord, /id="word-keyboard"[^>]*data-log-private/);
   assert.match(dailyWord, /id="word-share-result"/);
 });
 

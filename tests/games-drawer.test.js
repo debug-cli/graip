@@ -4,25 +4,30 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { filterGames, readList, writeList, gameKeyFor, logDrawerState, logGameLaunch, logRecentAdded, openGamePage, rememberWorkspaceGame } = require("../assets/js/games-drawer.js");
+const { filterGames, readList, writeList, gameKeyFor, logGameLaunch, logRecentAdded, openGamePage, rememberWorkspaceGame } = require("../assets/js/games-drawer.js");
 
 test("drawer event logging records state and catalog identity without URL data", () => {
   const events = [];
   const logger = { action: (...args) => events.push(args) };
-  logDrawerState(logger, true);
-  logDrawerState(logger, false);
   logGameLaunch(logger, { id: "daily-word", name: "Daily Word", url: "/pages/daily-word.html?secret=value" });
   logGameLaunch(logger, { id: "https://host/path?secret=value", name: "Daily Word" });
   logRecentAdded(logger, "daily-word");
   logRecentAdded(logger, "https://host/path?secret=value");
   assert.deepEqual(events, [
-    ["games", "games drawer open"],
-    ["games", "games drawer close"],
     ["games", "launch game", { id: "daily-word" }],
     ["games", "launch game", { id: "Daily Word" }],
     ["games", "recent added", { id: "daily-word" }],
   ]);
   assert.doesNotMatch(JSON.stringify(events), /https?:|secret|daily-word\.html/);
+});
+
+test("shell owns the single drawer-state and catalog-launch log call", () => {
+  const shell = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const drawer = fs.readFileSync(path.join(__dirname, "..", "assets/js/games-drawer.js"), "utf8");
+  assert.equal((shell.match(/action\("nav", gamesHolder\.classList\.contains\("settings-hidden"\)/g) || []).length, 1);
+  assert.equal((shell.match(/action\("nav", "launch game"/g) || []).length, 1);
+  assert.equal((drawer.match(/logGameLaunch\(root\.GraipLog/g) || []).length, 1); // pinned solo game only
+  assert.doesNotMatch(drawer, /logDrawerState/);
 });
 
 test("page-targeted game recents open the page name directly, not a play overlay URL", () => {

@@ -22,10 +22,6 @@
     }
   }
 
-  function logDrawerState(logger, open) {
-    if (logger && typeof logger.action === "function") logger.action("games", `games drawer ${open ? "open" : "close"}`);
-  }
-
   function logGameLaunch(logger, game) {
     if (!logger || typeof logger.action !== "function") return;
     const rawId = game && typeof game.id === "string" ? game.id : "";
@@ -68,7 +64,7 @@
     });
   }
 
-  const logic = { readList, writeList, filterGames, gameKeyFor, logDrawerState, logGameLaunch, logRecentAdded, openGamePage, rememberWorkspaceGame };
+  const logic = { readList, writeList, filterGames, gameKeyFor, logGameLaunch, logRecentAdded, openGamePage, rememberWorkspaceGame };
   root.GraipGamesDrawerLogic = logic;
   if (typeof module !== "undefined" && module.exports) module.exports = logic;
   if (!root.document) return;
@@ -246,6 +242,7 @@
       titleWrap.appendChild(title);
       card.append(art, titleWrap);
       const open = () => {
+        logGameLaunch(root.GraipLog, { id: entry.id, name: entry.name });
         openGamePage(root.GraipWorkspace, entry.page, (page) => {
           if (typeof root.toggleGames === "function") root.toggleGames();
           if (typeof root.navTo === "function") root.navTo(page);
@@ -387,10 +384,6 @@
     document.addEventListener("click", (event) => {
       const tile = event.target.closest && event.target.closest(".games-container .game-launch-card");
       if (tile && !event.target.closest(".game-favorite-toggle")) {
-        const catalog = Array.isArray(root.graipGames) ? root.graipGames : [];
-        const item = catalog.find((game) => game && game.id && String(game.id) === tile.dataset.graipGameId);
-        const pin = pinned.find((game) => game.id === tile.dataset.graipPinned);
-        logGameLaunch(root.GraipLog, item || pin || { name: tile.dataset.graipGameName || "unknown" });
         rememberRecent(gameKey(tile));
       }
     }, true);
@@ -418,12 +411,8 @@
   });
 
   if (typeof root.MutationObserver === "function") {
-    let wasOpen = gamesRoot.classList.contains("settings-shown");
     openObserver = new root.MutationObserver(() => {
-      const isOpen = gamesRoot.classList.contains("settings-shown");
-      if (wasOpen !== isOpen) logDrawerState(root.GraipLog, isOpen);
-      wasOpen = isOpen;
-      if (isOpen) initialize();
+      if (gamesRoot.classList.contains("settings-shown")) initialize();
     });
     openObserver.observe(gamesRoot, { attributes: true, attributeFilter: ["class"] });
   }
