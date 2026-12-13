@@ -44,8 +44,21 @@ if (se === "DuckDuckGo") {
   searchE = "https://startpage.com/search?q=";
 } else if (se === "Qwant") {
   searchE = "https://qwant.com/search?q=";
-} else {
+} else if (se === "Ecosia") {
+  searchE = "https://www.ecosia.org/search?q=";
+} else if (se === "Wikipedia") {
+  searchE = "https://en.wikipedia.org/w/index.php?search=";
+} else if (se === "Brave") {
   searchE = "https://search.brave.com/search?q=";
+} else {
+  // Custom: use the saved template from the workspace prefs when available.
+  try {
+    const core = window.GraipWorkspaceCore;
+    const tpl = core && core.parse(localStorage.getItem("graip_workspace")).searchTemplate;
+    searchE = (typeof tpl === "string" && tpl.includes("%s")) ? tpl.replace("%s", "") : "https://google.com/search?q=";
+  } catch (_) {
+    searchE = "https://google.com/search?q=";
+  }
 }
 
 /**
@@ -525,6 +538,7 @@ function closeTab(tId) {
 
   bTabs.splice(tIndex, 1);
   removeTabElements(tId);
+  typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
 
   if (aTab === tId) {
     const newATab = bTabs[Math.max(0, tIndex - 1)];
@@ -575,6 +589,22 @@ function nav(i) {
  * point of an omnibox), but the *document* URL is rewritten to a path-only value
  * and anything stored is scrubbed by clearBrowserTraces().
  */
+/**
+ * Remove Settings deep-link parameters from the address bar once the shell has
+ * consumed them, so they do not linger in history or get re-applied on reload.
+ */
+function stripSettingsParams() {
+  try {
+    const here = new URL(window.location.href);
+    const keep = new URLSearchParams();
+    if (here.searchParams.get("launch")) keep.set("launch", "1");
+    const query = keep.toString();
+    window.history.replaceState({}, "", here.pathname + (query ? `?${query}` : "") + here.hash);
+  } catch (error) {
+    /* history API can be unavailable in odd embeddings */
+  }
+}
+
 function scrubDocumentUrl() {
   try {
     const here = new URL(window.location.href);
@@ -1033,6 +1063,8 @@ function resolveOmniboxInput(raw) {
     Startpage: "https://www.startpage.com/sp/search?query=",
     Qwant: "https://www.qwant.com/?q=",
     Brave: "https://search.brave.com/search?q=",
+    Ecosia: "https://www.ecosia.org/search?q=",
+    Wikipedia: "https://en.wikipedia.org/w/index.php?search=",
   };
 
   const looksLikeUrl =
@@ -1224,9 +1256,14 @@ window.addEventListener("pagehide", () => {
 /* Shell-facing adapter: uses real tab frames, never duplicates a proxy session. */
 (function (global) {
   if (!global.document || !global.addEventListener) return;
-  let split = false, partner = null, ratio = 50, divider;
+  let split = false, partner = null, ratio = 50, divider, refreshing = false;
   const frameFor = id => document.querySelector(`.viewframe[data-frame-id="${id}"]`);
   function refresh() {
+    if (refreshing) return; // go() inside refresh can trigger a nested refresh
+    refreshing = true;
+    try { refreshInner(); } finally { refreshing = false; }
+  }
+  function refreshInner() {
     const active = bTabs.find(t => t.id === aTab);
     let line = document.getElementById('ws-loading-line');
     if (active && active.loading) {
@@ -1256,7 +1293,7 @@ window.addEventListener("pagehide", () => {
     divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();position(ratio+(e.key==='ArrowLeft'?-2:2));}};
     document.body.appendChild(divider);
   }
-  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), refresh, exitSplit:()=>{split=false;refresh();}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();} };
+  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), refresh, exitSplit:()=>{split=false;refresh();}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();}, stripSettingsParams };
   global.addEventListener('keydown',e=>{
     if (!(e.ctrlKey||e.metaKey) || !/^[1-9]$/.test(e.key)) return;
     if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
@@ -1269,10 +1306,12 @@ window.addEventListener("pagehide", () => {
     let prefs;try{prefs=C.parse(localStorage.getItem('graip_workspace'));}catch(_){return;}
     if(!C.shouldSleep(prefs.sleep,navigator.deviceMemory))return;
     bTabs.forEach(tab=>{
-      if(tab.id===aTab || (split && tab.id===partner) || tab.sleeping)return;
+      if(split && tab.id===partner){tab.inactiveAt=0;return;} // visible split time doesn't count
+      if(tab.id===aTab || tab.sleeping)return;
       if(!tab.inactiveAt){tab.inactiveAt=Date.now();return;}
       if(Date.now()-tab.inactiveAt<600000)return;
       const frame=frameFor(tab.id); if(!frame)return;
+      if(!tab.restoreUrl)tab.restoreUrl=tab.url; // remember real URL before unloading
       tab.sleeping=true;tab.loading=false;frame.onload=null;frame.src='about:blank';scramjetFrames.delete(tab.id);
     });
     refresh();

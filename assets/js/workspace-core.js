@@ -10,6 +10,22 @@
   const icon = x => url(x) || (typeof x === 'string' && x.length < 12000 && /^data:image\/(png|jpeg|gif|webp|x-icon);base64,[a-z\d+/=]+$/i.test(x));
   const template = x => text(x,2048) && x.includes('%s') && url(x.replaceAll('%s','hello'));
   const lookKeys = ['theme','look','accent','advanced','glass','background','backgroundColor','snow','density','font'];
+  // A recents entry must be our own play.html launcher with a safe target:
+  // decode the launch parameter and allow only http(s) or a same-origin path.
+  function isPlayLaunch(x) {
+    if (typeof x !== 'string' || x.length > 2048) return false;
+    let launch;
+    try {
+      const u = new URL(x, 'https://graip.invalid/');
+      if (u.pathname !== '/pages/play.html' || !u.searchParams.has('launch')) return false;
+      launch = u.searchParams.get('launch');
+    } catch (_) { return false; }
+    if (typeof launch !== 'string' || !launch) return false;
+    if (/^https?:/i.test(launch)) return url(launch);
+    // Same-origin relative path: no scheme, no protocol-relative //, no control chars.
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(launch) && !launch.startsWith('//') && !/[\u0000-\u001f]/.test(launch)) return true;
+    return false;
+  }
   function valid(key,x) {
     if (!(key in defaults)) return false;
     if (typeof defaults[key] === 'boolean') return typeof x === 'boolean';
@@ -30,7 +46,7 @@
     if (!Array.isArray(x) || x.length > (key === 'todos' ? 100 : 50)) return false;
     if (key === 'order') return new Set(x).size === x.length && x.every(n => Number.isInteger(n) && n >= 0 && n < 50);
     if (key === 'todos') return x.every(t => plain(t) && Object.keys(t).every(k => ['text','done'].includes(k)) && text(t.text,300) && typeof t.done === 'boolean');
-    if (key === 'bookmarks' || key === 'recents') return x.every(t => plain(t) && Object.keys(t).every(k => ['name','url'].includes(k)) && text(t.name,160) && (url(t.url) || (key === 'recents' && /^\/pages\/play\.html\?launch=/.test(t.url) && text(t.url,2048))));
+    if (key === 'bookmarks' || key === 'recents') return x.every(t => plain(t) && Object.keys(t).every(k => ['name','url'].includes(k)) && text(t.name,160) && (url(t.url) || (key === 'recents' && isPlayLaunch(t.url))));
     if (key === 'presets') return x.length <= 12 && x.every(p => plain(p) && text(p.name,60) && validLook(p.look));
     return false;
   }
@@ -50,7 +66,7 @@
   function mask(s,level) { const map = {a:'а',e:'е',o:'о',c:'с',p:'р',x:'х',A:'Α',B:'Β',E:'Ε',O:'Ο',T:'Τ'}; return [...s].map((c,i) => level && i % (4-level) === 0 ? map[c] || c : c).join(''); }
   function encode(look) { if (!validLook(look)) throw Error('Invalid appearance'); return btoa(unescape(encodeURIComponent(JSON.stringify({format:'graip-look',look})))); }
   function decode(code) { if (typeof code !== 'string' || code.length > 16000) throw Error('Invalid code'); const x = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); if (x.format !== 'graip-look' || !validLook(x.look)) throw Error('Invalid appearance code'); return x.look; }
-  const api = {defaults,variables,engines,valid,validate,parse,palette,search,shouldSleep,mask,encode,decode,lookKeys,url,icon};
+  const api = {defaults,variables,engines,valid,validate,parse,palette,search,shouldSleep,mask,encode,decode,lookKeys,url,icon,isPlayLaunch};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.GraipWorkspaceCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

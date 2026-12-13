@@ -41,6 +41,8 @@ body > nav.ws-rail { width:54px; }
 #ws-background.ws-background-home { z-index:0; }
 body:has(#homeContent[style*="display: none"]) #ws-background.ws-background-home { display:none; }
 #homeContent { z-index:1; }
+/* Keep the browser toolbar (and its Add bookmark star) above Home content. */
+.browser-buttons,.browser-controls { z-index:2; }
 #homeContent:has(#ws-home) { position:relative; top:auto; left:auto; transform:none; box-sizing:border-box; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:72px 0 48px; margin:0 auto; width:min(900px,calc(100% - 230px)); text-align:center; }
 body:has(> nav.ws-sidebar) #homeContent:has(#ws-home) { margin-left:max(198px,calc((100% - min(900px,calc(100% - 230px)))/2)); }
 #homeContent:has(#ws-home) > #ws-home { width:100%; }
@@ -80,7 +82,7 @@ body:has(.browser-container[style*="opacity: 1"]) #ws-pill { top:auto; bottom:14
   body:has(> nav.ws-sidebar:not([style*="display: none"])) #contentFrame { left:198px; width:calc(100% - 198px); }
   body:has(> nav.ws-rail:not([style*="display: none"])) #contentFrame { left:78px; width:calc(100% - 78px); }
 }
-@media(max-width:900px) { body > nav.ws-sidebar { top:auto; bottom:8px; left:8px; right:8px; width:auto; height:56px; padding:3px; display:flex !important; } body > nav.ws-sidebar ul { flex-direction:row; overflow:auto; } body > nav.ws-sidebar ul li { flex:none; width:38px !important; } body > nav.ws-sidebar .ws-nav-label { display:none; } #ws-collapse { display:none; } #homeContent:has(#ws-home) { width:calc(100% - 32px); margin:0 auto 90px; } .ws-widgets { justify-content:center; } .ws-widget { transform:none !important; } }
+@media(max-width:900px) { body > nav.ws-sidebar { top:auto; bottom:8px; left:8px; right:8px; width:auto; height:56px; padding:3px; display:flex; } body > nav.ws-sidebar ul { flex-direction:row; overflow:auto; } body > nav.ws-sidebar ul li { flex:none; width:38px !important; } body > nav.ws-sidebar .ws-nav-label { display:none; } #ws-collapse { display:none; } body:has(> nav.ws-sidebar) #homeContent:has(#ws-home), body:has(> nav.ws-rail) #homeContent:has(#ws-home), #homeContent:has(#ws-home) { width:calc(100% - 32px); margin:0 auto 90px; margin-left:0; } .ws-widgets { justify-content:center; } .ws-widget { transform:none !important; } }
 
 #homeContent:has(#ws-home) .searchathome { width:min(500px,100%); margin:auto; }
 #homeContent:has(#ws-home) .searchathome { display:flex; align-items:center; gap:10px; flex:none; padding:0 12px; box-sizing:border-box; }

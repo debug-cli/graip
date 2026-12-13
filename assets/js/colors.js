@@ -25,6 +25,7 @@
             let style = document.getElementById('ws-page-font');
             if (!style) { style = document.createElement('style'); style.id = 'ws-page-font'; document.head.appendChild(style); }
             style.textContent = prefs.font ? 'body,button,input,select,textarea,p,h1,h2,h3,a,span {font-family:"'+prefs.font+'",sans-serif}' : '';
+            document.documentElement.classList.toggle('ws-custom-font', !!prefs.font);
             // Mirror the shell's font-link behavior so non-bundled fonts load
             // on sub-pages too, instead of silently falling back.
             const bundled = ['onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf','sfc'];
@@ -44,8 +45,22 @@
         script.src = '/assets/js/workspace-core.js'; script.onload = apply;
         document.head.appendChild(script);
     }
+    let coreLoading = false;
+    function loadCore() {
+        if (global.GraipWorkspaceCore || coreLoading || !document.createElement || !document.head) return;
+        coreLoading = true;
+        const script = document.createElement('script');
+        script.src = '/assets/js/workspace-core.js';
+        script.onload = () => { coreLoading = false; apply(); };
+        script.onerror = () => { coreLoading = false; };
+        document.head.appendChild(script);
+    }
     if (global.addEventListener) global.addEventListener('storage',event => {
-        if (event.key === 'graip_workspace') { raw = event.newValue || ''; apply(); }
+        if (event.key === 'graip_workspace') {
+            raw = event.newValue || '';
+            if (global.GraipWorkspaceCore) apply();
+            else loadCore(); // first update may arrive before the injected core finishes
+        }
         if (event.key === 'graip_theme' && link) { const name = event.newValue || 'midnight'; link.href = name === 'default' ? '/assets/css/colors.css' : `/assets/css/themes/${name}.css`; }
     });
     if (global.matchMedia) {
