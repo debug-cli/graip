@@ -154,9 +154,16 @@
     container.querySelectorAll(".game-launch-card").forEach((tile) => {
       const heading = tile.querySelector(".app-title-h2");
       if (!heading) return;
+      if (!tile.dataset.graipGameName) {
+        const label = tile.getAttribute("aria-label") || "";
+        const labelName = label.replace(/ details$/, "").replace(/^Open /, "");
+        tile.dataset.graipGameName = labelName || heading.textContent.trim();
+      }
+      const name = tile.dataset.graipGameName;
+      if (heading.textContent !== name) heading.textContent = name;
       if (!tile.dataset.graipGameKey) {
         const pin = tile.dataset.graipPinned || "";
-        tile.dataset.graipGameKey = pin || `game:${heading.textContent.trim().toLocaleLowerCase()}`;
+        tile.dataset.graipGameKey = pin || `game:${name.trim().toLocaleLowerCase()}`;
       }
       addTileFavorite(tile);
       const art = tile.querySelector(".bg-img");
@@ -192,6 +199,7 @@
       titleWrap.appendChild(title);
       card.append(art, titleWrap);
       const open = () => {
+        if (typeof root.toggleGames === "function") root.toggleGames();
         if (typeof root.navTo === "function") root.navTo(entry.page);
       };
       card.addEventListener("click", open);
@@ -268,6 +276,7 @@
 
   buildControls();
   input.placeholder = "Filter games";
+  input.oninput = null;
   input.removeAttribute("oninput");
   input.addEventListener("input", () => {
     activeQuery = input.value;
@@ -279,6 +288,7 @@
     const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
     if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !typing) {
       event.preventDefault();
+      if (gamesRoot.classList.contains("settings-hidden") && typeof root.toggleGames === "function") root.toggleGames();
       input.focus();
       input.select();
     }
@@ -303,4 +313,8 @@
       seedTiles();
     },
   };
+  root.GraipGamesDrawer.prependPinnedGames([
+    { id: "solo-minesweeper", name: "Minesweeper", page: "minesweeper" },
+    { id: "solo-daily-word", name: "Daily Word", page: "daily-word" },
+  ]);
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>graip | Minesweeper</title>
+    <link rel="icon" href="/assets/img/fav.png?v=12" id="tabIcon">
+    <link rel="stylesheet" href="/assets/css/colors.css" id="css-theme-link">
+    <link rel="stylesheet" href="/assets/css/elements.css">
+    <link rel="stylesheet" href="/assets/css/font.css">
+    <link rel="stylesheet" href="/assets/css/mobile.css">
+    <script src="/assets/js/log.js"></script>
+    <script src="/assets/js/cloak.js"></script>
+    <script src="/assets/js/colors.js"></script>
+    <script defer src="/assets/js/solo-game-logic.js"></script>
+    <script defer src="/assets/js/minesweeper.js"></script>
+    <style>
+        body { min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; color: var(--text); background: var(--bg); }
+        .mine-page { max-width: 1050px; margin: 0 auto; text-align: center; }
+        .mine-heading { margin: 6px 0 2px; color: var(--bright-text); font-size: clamp(28px, 5vw, 42px); }
+        .mine-description { margin: 4px 0 18px; }
+        .mine-toolbar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+        .mine-toolbar button, .mine-toolbar select, .mine-back {
+            min-height: 40px; padding: 8px 14px; border: 1px solid var(--border-3); border-radius: 12px;
+            color: var(--text); background: var(--bg-2); font: inherit; text-decoration: none; cursor: pointer;
+        }
+        .mine-toolbar button:hover, .mine-back:hover { color: var(--bright-text); background: var(--bg-3); border-color: var(--accent); }
+        .mine-toolbar button:focus-visible, .mine-toolbar select:focus-visible, .mine-back:focus-visible, .mine-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .mine-stats { display: flex; justify-content: center; flex-wrap: wrap; gap: 18px; margin: 12px 0; }
+        .mine-stat { min-width: 105px; padding: 9px 12px; border: 1px solid var(--border-3); border-radius: 12px; background: var(--bg-2); }
+        .mine-stat strong { color: var(--bright-text); }
+        .mine-message { min-height: 24px; color: var(--bright-text); }
+        .mine-board-scroll { max-width: 100%; overflow: auto; padding: 4px; }
+        .mine-board { --mine-cell-size: 34px; display: grid; gap: 3px; width: max-content; min-width: min-content; margin: 0 auto; padding: 8px; border: 1px solid var(--border-3); border-radius: 14px; background: var(--bg-2); }
+        .mine-cell { width: var(--mine-cell-size); height: var(--mine-cell-size); padding: 0; border: 1px solid var(--border-3); border-radius: 6px; color: var(--bright-text); background: var(--bg-3); font: inherit; font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer; touch-action: manipulation; }
+        .mine-cell:hover:not(.is-open) { filter: brightness(1.12); }
+        .mine-cell.is-open { border-color: var(--border-4); color: var(--bright-text); background: var(--bg); cursor: default; }
+        .mine-cell.is-flagged { color: var(--accent); }
+        .mine-cell.is-mine { background: color-mix(in srgb, var(--accent) 25%, var(--bg)); }
+        .mine-cell[data-number="1"] { color: var(--accent); }
+        .mine-cell[data-number="2"] { color: var(--accent-2); }
+        .mine-cell[data-number="3"] { color: var(--bright-text); }
+        .mine-help { margin: 14px auto; max-width: 650px; font-size: 14px; line-height: 1.5; }
+        @media (max-width: 700px) {
+            body { padding: 14px 8px 28px; }
+            .mine-board { --mine-cell-size: 29px; gap: 2px; padding: 5px; }
+            .mine-toolbar { gap: 7px; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+    </style>
+</head>
+<body>
+    <main class="mine-page">
+        <button type="button" class="mine-back" id="mine-back">Back to games</button>
+        <h1 class="mine-heading">Minesweeper</h1>
+        <p class="mine-description">Clear the board without uncovering a mine.</p>
+        <div class="mine-toolbar">
+            <label for="mine-difficulty">Difficulty</label>
+            <select id="mine-difficulty">
+                <option value="beginner">Beginner · 9 × 9</option>
+                <option value="intermediate">Intermediate · 16 × 16</option>
+                <option value="expert">Expert · 30 × 16</option>
+            </select>
+            <button type="button" id="mine-new-game">New game</button>
+        </div>
+        <div class="mine-stats" aria-label="Game statistics">
+            <div class="mine-stat">Mines left <strong id="mine-count">10</strong></div>
+            <div class="mine-stat">Time <strong id="mine-timer">00:00</strong></div>
+            <div class="mine-stat">Best <strong id="mine-best">—</strong></div>
+        </div>
+        <p id="mine-message" class="mine-message" aria-live="polite">Choose a square to start.</p>
+        <div class="mine-board-scroll"><div id="mine-board" class="mine-board" role="group" aria-label="Minesweeper board"></div></div>
+        <p class="mine-help">Click to reveal. Right-click, long-press, or focus a square and press F to flag it. Click a revealed number to chord when its adjacent flags match.</p>
+    </main>
+</body>
+</html>

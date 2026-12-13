@@ -1,6 +1,8 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
 const { filterGames, readList, writeList } = require("../assets/js/games-drawer.js");
 
@@ -26,4 +28,13 @@ test("favorite and recent storage tolerate corrupt or unavailable values", () =>
   assert.deepEqual(readList(storage, "list"), ["a", "b"]);
   assert.equal(writeList({ setItem() { throw new Error("blocked"); } }, "x", []), false);
   assert.deepEqual(readList({ getItem() { throw new Error("blocked"); } }, "x"), []);
+});
+
+test("solo games are pinned into the library and resolve to real pages", () => {
+  const root = path.join(__dirname, "..");
+  const drawer = fs.readFileSync(path.join(root, "assets/js/games-drawer.js"), "utf8");
+  for (const [title, page] of [["Minesweeper", "minesweeper"], ["Daily Word", "daily-word"]]) {
+    assert.ok(drawer.includes(`name: "${title}", page: "${page}"`));
+    assert.ok(fs.existsSync(path.join(root, `pages/${page}.html`)));
+  }
 });

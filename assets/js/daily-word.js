@@ -1,0 +1,172 @@
+(function (root) {
+  "use strict";
+  if (!root.document || !root.GraipSoloGames) return;
+  const document = root.document;
+  const logic = root.GraipSoloGames;
+  const grid = document.getElementById("word-grid");
+  const keyboard = document.getElementById("word-keyboard");
+  const message = document.getElementById("word-message");
+  const shareButton = document.getElementById("word-share");
+  const shareOutput = document.getElementById("word-share-result");
+  const shareLabel = document.getElementById("word-share-label");
+  const dateEl = document.getElementById("word-date");
+  if (!grid || !keyboard || !message || !shareButton || !shareOutput || !shareLabel || !dateEl) return;
+
+  const date = logic.utcDateStamp(new Date());
+  const answer = logic.dailyWordFor(date);
+  const saveKey = `graip_daily_word_${date}`;
+  let guesses = [];
+  let current = "";
+  let completed = false;
+
+  function logAction(description) {
+    if (root.GraipLog && typeof root.GraipLog.action === "function") root.GraipLog.action("games", description);
+  }
+  function save() {
+    try { root.localStorage.setItem(saveKey, JSON.stringify({ guesses })); }
+    catch (_) { if (root.GraipLog && root.GraipLog.warn) root.GraipLog.warn("games", "could not save Daily Word progress"); }
+  }
+  function restore() {
+    try {
+      const parsed = JSON.parse(root.localStorage.getItem(saveKey) || "null");
+      if (parsed && Array.isArray(parsed.guesses)) {
+        guesses = parsed.guesses.map((word) => String(word).toLowerCase()).filter((word) => word.length === 5 && logic.WORDS.includes(word)).slice(0, 6);
+      }
+    } catch (_) { guesses = []; }
+    completed = guesses.includes(answer) || guesses.length >= 6;
+  }
+
+  function statusForKey(letter) {
+    let best = "";
+    const rank = { absent: 1, present: 2, correct: 3 };
+    guesses.forEach((guess) => logic.evaluateGuess(guess, answer).forEach((status, index) => {
+      if (guess[index] === letter && (rank[status] || 0) > (rank[best] || 0)) best = status;
+    }));
+    return best;
+  }
+
+  function renderGrid() {
+    grid.replaceChildren();
+    for (let row = 0; row < 6; row++) {
+      const line = document.createElement("div");
+      line.className = "word-row";
+      line.setAttribute("role", "group");
+      line.setAttribute("aria-label", `Guess ${row + 1}`);
+      const guess = guesses[row] || (row === guesses.length && !completed ? current : "");
+      const statuses = guesses[row] ? logic.evaluateGuess(guesses[row], answer) : [];
+      for (let column = 0; column < 5; column++) {
+        const tile = document.createElement("div");
+        tile.className = "word-tile";
+        const letter = guess[column] || "";
+        tile.textContent = letter;
+        if (letter) tile.classList.add("is-filled");
+        if (statuses[column]) tile.classList.add(`is-${statuses[column]}`);
+        tile.setAttribute("aria-label", letter ? `${letter.toUpperCase()}${statuses[column] ? `, ${statuses[column]}` : ""}` : "blank");
+        line.appendChild(tile);
+      }
+      grid.appendChild(line);
+    }
+  }
+
+  function renderKeyboard() {
+    keyboard.replaceChildren();
+    ["qwertyuiop", "asdfghjkl", "zxcvbnm"].forEach((letters, rowIndex) => {
+      const row = document.createElement("div");
+      row.className = "word-key-row";
+      if (rowIndex === 2) addKey(row, "enter", "Enter", true);
+      for (const letter of letters) addKey(row, letter, letter.toUpperCase(), false);
+      if (rowIndex === 2) addKey(row, "backspace", "⌫", true);
+      keyboard.appendChild(row);
+    });
+  }
+
+  function addKey(row, key, label, wide) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "word-key";
+    button.textContent = label;
+    button.dataset.key = key;
+    if (wide) button.dataset.wide = "true";
+    if (key.length === 1) {
+      const status = statusForKey(key);
+      if (status) button.classList.add(`is-${status}`);
+      button.setAttribute("aria-label", `Letter ${key.toUpperCase()}${status ? `, ${status}` : ""}`);
+    } else button.setAttribute("aria-label", key === "enter" ? "Enter guess" : "Delete last letter");
+    button.disabled = completed;
+    button.addEventListener("click", () => handleKey(key));
+    row.appendChild(button);
+  }
+
+  function render() {
+    renderGrid();
+    renderKeyboard();
+    shareButton.disabled = guesses.length === 0;
+    if (completed) {
+      message.textContent = guesses.includes(answer) ? `You got it in ${guesses.indexOf(answer) + 1} of 6.` : `The word was ${answer.toUpperCase()}.`;
+      shareButton.disabled = guesses.length === 0;
+    }
+  }
+
+  function handleKey(key) {
+    if (completed) return;
+    if (key === "enter") { submitGuess(); return; }
+    if (key === "backspace") { current = current.slice(0, -1); renderGrid(); return; }
+    if (/^[a-z]$/.test(key) && current.length < 5) { current += key; renderGrid(); }
+  }
+
+  function submitGuess() {
+    if (completed) return;
+    const keyboardHadFocus = document.activeElement && document.activeElement.classList.contains("word-key");
+    if (current.length !== 5) { message.textContent = "Enter a five-letter word."; return; }
+    if (!logic.WORDS.includes(current)) { message.textContent = "That word is not in the bundled list."; return; }
+    guesses.push(current);
+    current = "";
+    completed = guesses[guesses.length - 1] === answer || guesses.length >= 6;
+    save();
+    logAction("submit Daily Word guess");
+    render();
+    if (!completed) {
+      message.textContent = "Keep going. The color clues update after each guess.";
+      if (keyboardHadFocus) keyboard.querySelector('[data-key="q"]').focus();
+    } else {
+      logAction("finish Daily Word puzzle");
+      if (keyboardHadFocus) shareButton.focus();
+    }
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    if (event.key === "Enter") { event.preventDefault(); handleKey("enter"); }
+    else if (event.key === "Backspace") { event.preventDefault(); handleKey("backspace"); }
+    else if (/^[a-zA-Z]$/.test(event.key)) handleKey(event.key.toLowerCase());
+  });
+
+  shareButton.addEventListener("click", async () => {
+    if (!guesses.length) return;
+    const result = logic.shareGrid(guesses, answer, date);
+    shareOutput.value = result;
+    shareOutput.hidden = false;
+    shareLabel.hidden = false;
+    try {
+      if (!root.navigator || !root.navigator.clipboard || !root.navigator.clipboard.writeText) throw new Error("Clipboard unavailable");
+      await root.navigator.clipboard.writeText(result);
+      message.textContent = "Result copied. Share your emoji grid!";
+      logAction("copy Daily Word result");
+    } catch (_) { message.textContent = "Could not copy. Select and copy the result manually."; }
+  });
+
+  document.getElementById("word-back").addEventListener("click", () => {
+    try {
+      if (root.parent && root.parent !== root && typeof root.parent.navTo === "function") {
+        root.parent.navTo("home?launch=1");
+        root.setTimeout(() => { if (typeof root.parent.toggleGames === "function") root.parent.toggleGames(); }, 0);
+        return;
+      }
+    } catch (_) { /* a standalone page falls through to its home link */ }
+    root.location.href = "/";
+  });
+
+  dateEl.textContent = `Puzzle for ${date} (UTC)`;
+  restore();
+  render();
+})(typeof window !== "undefined" ? window : globalThis);
