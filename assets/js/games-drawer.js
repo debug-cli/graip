@@ -1,0 +1,306 @@
+(function (root) {
+  "use strict";
+
+  const FAVORITES_KEY = "graip_gamesFavorites";
+  const RECENT_KEY = "graip_gamesRecent";
+
+  function readList(storage, key) {
+    try {
+      const value = JSON.parse(storage.getItem(key) || "[]");
+      return Array.isArray(value) ? value.filter((entry) => typeof entry === "string") : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeList(storage, key, list) {
+    try {
+      storage.setItem(key, JSON.stringify(list));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function filterGames(games, query, view, favorites, recent) {
+    const normalized = String(query || "").trim().toLocaleLowerCase();
+    return games.filter((game) => {
+      const name = String(game.name || "").toLocaleLowerCase();
+      if (normalized && !name.includes(normalized)) return false;
+      if (view === "favorites" && !favorites.includes(game.key)) return false;
+      if (view === "recent" && !recent.includes(game.key)) return false;
+      return true;
+    });
+  }
+
+  const logic = { readList, writeList, filterGames };
+  root.GraipGamesDrawerLogic = logic;
+  if (typeof module !== "undefined" && module.exports) module.exports = logic;
+
+  if (!root.document) return;
+
+  const document = root.document;
+  const gamesRoot = document.querySelector(".games-wrapper");
+  const input = document.getElementById("games-search");
+  const container = document.querySelector(".games-container");
+  if (!gamesRoot || !input || !container) return;
+
+  let view = "all";
+  let activeQuery = "";
+  const pinned = [];
+  const tabs = new Map();
+
+  function storage() {
+    try { return root.localStorage; } catch (_) { return null; }
+  }
+
+  function currentGames() {
+    return Array.from(container.querySelectorAll(".game-launch-card")).map((tile) => {
+      const heading = tile.querySelector(".app-title-h2");
+      return {
+        tile,
+        name: heading ? heading.textContent : "",
+        key: tile.dataset.graipGameKey || "",
+      };
+    });
+  }
+
+  function gameKey(tile) {
+    return tile.dataset.graipGameKey || "";
+  }
+
+  function stateList(key) {
+    const store = storage();
+    return store ? readList(store, key) : [];
+  }
+
+  function setStateList(key, values) {
+    const store = storage();
+    if (!store || !writeList(store, key, values)) {
+      if (root.GraipLog && typeof root.GraipLog.warn === "function") {
+        root.GraipLog.warn("games", "could not save library preference");
+      }
+    }
+  }
+
+  function logAction(description) {
+    if (root.GraipLog && typeof root.GraipLog.action === "function") {
+      root.GraipLog.action("games", description);
+    }
+  }
+
+  function rememberRecent(key) {
+    if (!key) return;
+    const list = stateList(RECENT_KEY).filter((entry) => entry !== key);
+    list.unshift(key);
+    setStateList(RECENT_KEY, list.slice(0, 30));
+  }
+
+  function refresh() {
+    const favorites = stateList(FAVORITES_KEY);
+    const recent = stateList(RECENT_KEY);
+    const games = currentGames();
+    const shown = new Set(filterGames(games, activeQuery, view, favorites, recent).map((game) => game.key));
+    games.forEach(({ tile, key }) => {
+      tile.hidden = !shown.has(key);
+      const button = tile.querySelector(".game-favorite-toggle");
+      if (button) {
+        const saved = favorites.includes(key);
+        button.setAttribute("aria-pressed", String(saved));
+        button.setAttribute("aria-label", `${saved ? "Remove" : "Add"} ${button.dataset.gameName} ${saved ? "from" : "to"} favorites`);
+        button.textContent = saved ? "★" : "☆";
+      }
+    });
+    input.placeholder = `Filter ${games.length} games`;
+    input.setAttribute("aria-label", `Filter ${games.length} games`);
+    const empty = gamesRoot.querySelector(".games-empty-state");
+    if (empty) {
+      const nothing = empty.querySelector(".games-empty-message");
+      const clear = empty.querySelector("button");
+      empty.hidden = shown.size > 0;
+      if (nothing) nothing.textContent = `Nothing matches ${activeQuery ? `“${activeQuery}”` : view === "favorites" ? "your favorites" : "your recent games"}`;
+      if (clear) clear.hidden = !activeQuery;
+    }
+    const random = gamesRoot.querySelector("[data-games-random]");
+    if (random) random.disabled = shown.size === 0;
+  }
+
+  function addTileFavorite(tile) {
+    if (!tile || tile.querySelector(".game-favorite-toggle")) return;
+    const name = (tile.querySelector(".app-title-h2") || {}).textContent || "game";
+    const key = tile.dataset.graipGameKey;
+    if (!key) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "game-favorite-toggle";
+    button.dataset.gameName = name;
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-label", `Add ${name} to favorites`);
+    button.title = "Toggle favorite";
+    button.addEventListener("keydown", (event) => event.stopPropagation());
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const list = stateList(FAVORITES_KEY);
+      const next = list.includes(key) ? list.filter((entry) => entry !== key) : [key, ...list];
+      setStateList(FAVORITES_KEY, next);
+      logAction("toggle game favorite");
+      refresh();
+    });
+    tile.appendChild(button);
+  }
+
+  function seedTiles() {
+    container.querySelectorAll(".game-launch-card").forEach((tile) => {
+      const heading = tile.querySelector(".app-title-h2");
+      if (!heading) return;
+      if (!tile.dataset.graipGameKey) {
+        const pin = tile.dataset.graipPinned || "";
+        tile.dataset.graipGameKey = pin || `game:${heading.textContent.trim().toLocaleLowerCase()}`;
+      }
+      addTileFavorite(tile);
+      const art = tile.querySelector(".bg-img");
+      if (art && (art.classList.contains("app-image-missing") || art.dataset.graipMissing === "1")) {
+        const initial = (heading.textContent.trim().charAt(0) || "?").toLocaleUpperCase();
+        if (art.textContent !== initial) art.textContent = initial;
+        art.setAttribute("aria-hidden", "true");
+      }
+    });
+    ensurePinned();
+    refresh();
+  }
+
+  function ensurePinned() {
+    pinned.slice().reverse().forEach((entry) => {
+      if (Array.from(container.querySelectorAll("[data-graip-pinned]")).some((tile) => tile.dataset.graipPinned === entry.id)) return;
+      const card = document.createElement("div");
+      card.className = "app game-launch-card graip-pinned-game";
+      card.dataset.graipPinned = entry.id;
+      card.dataset.graipGameKey = `pinned:${entry.id}`;
+      card.setAttribute("role", "button");
+      card.setAttribute("tabindex", "0");
+      card.setAttribute("aria-label", `Open ${entry.name}`);
+      const art = document.createElement("div");
+      art.className = "bg-img app-image-missing";
+      art.textContent = entry.name.charAt(0).toLocaleUpperCase();
+      art.setAttribute("aria-hidden", "true");
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "app-title-cont";
+      const title = document.createElement("h2");
+      title.className = "app-title-h2";
+      title.textContent = entry.name;
+      titleWrap.appendChild(title);
+      card.append(art, titleWrap);
+      const open = () => {
+        if (typeof root.navTo === "function") root.navTo(entry.page);
+      };
+      card.addEventListener("click", open);
+      card.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          open();
+        }
+      });
+      container.prepend(card);
+    });
+  }
+
+  function buildControls() {
+    const controls = document.createElement("div");
+    controls.className = "games-drawer-controls";
+    controls.setAttribute("aria-label", "Game library filters");
+    const tabGroup = document.createElement("div");
+    tabGroup.className = "games-drawer-tabs";
+    tabGroup.setAttribute("role", "tablist");
+    tabGroup.setAttribute("aria-label", "Game views");
+    ["all", "favorites", "recent"].forEach((name) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = name === "all" ? "All" : name === "favorites" ? "Favorites" : "Recent";
+      button.dataset.gameView = name;
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-selected", String(name === view));
+      button.addEventListener("click", () => {
+        view = name;
+        logAction("change game library view");
+        tabs.forEach((tab, tabName) => {
+          const selected = tabName === view;
+          tab.setAttribute("aria-selected", String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+        });
+        refresh();
+      });
+      tabs.set(name, button);
+      tabGroup.appendChild(button);
+    });
+    const random = document.createElement("button");
+    random.type = "button";
+    random.textContent = "Random";
+    random.dataset.gamesRandom = "";
+    random.addEventListener("click", () => {
+      const candidates = currentGames().filter(({ tile }) => !tile.hidden);
+      if (!candidates.length) return;
+      const picked = candidates[Math.floor(Math.random() * candidates.length)];
+      rememberRecent(picked.key);
+      logAction("play random game");
+      picked.tile.click();
+    });
+    controls.append(tabGroup, random);
+    gamesRoot.insertBefore(controls, container);
+
+    const empty = document.createElement("div");
+    empty.className = "games-empty-state";
+    empty.hidden = true;
+    const message = document.createElement("p");
+    message.className = "games-empty-message";
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.textContent = "Clear filter";
+    clear.addEventListener("click", () => {
+      activeQuery = "";
+      input.value = "";
+      input.focus();
+      refresh();
+    });
+    empty.append(message, clear);
+    gamesRoot.appendChild(empty);
+  }
+
+  buildControls();
+  input.placeholder = "Filter games";
+  input.removeAttribute("oninput");
+  input.addEventListener("input", () => {
+    activeQuery = input.value;
+    refresh();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const target = event.target;
+    const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
+    if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !typing) {
+      event.preventDefault();
+      input.focus();
+      input.select();
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    const tile = event.target.closest && event.target.closest(".games-container .game-launch-card");
+    if (tile && !event.target.closest(".game-favorite-toggle")) rememberRecent(gameKey(tile));
+  }, true);
+
+  const observer = typeof root.MutationObserver === "function" ? new root.MutationObserver(seedTiles) : null;
+  if (observer) observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "data-graip-missing"] });
+  seedTiles();
+
+  root.GraipGamesDrawer = {
+    prependPinnedGames(entries) {
+      if (!Array.isArray(entries)) return;
+      entries.forEach((entry) => {
+        if (!entry || !entry.id || !entry.name || !entry.page || pinned.some((item) => item.id === entry.id)) return;
+        pinned.push({ id: String(entry.id), name: String(entry.name), page: String(entry.page) });
+      });
+      seedTiles();
+    },
+  };
+})(typeof window !== "undefined" ? window : globalThis);
