@@ -2,8 +2,8 @@
 .ws-button,.ws-dialog button,.ws-widget button { cursor:pointer; color:var(--bright-text); background:var(--bg-3); border:1px solid var(--border-3); border-radius:9px; padding:8px 12px; margin:3px; font:inherit; }
 .ws-button:disabled { opacity:.45; cursor:default; }
 .ws-button:focus-visible,.ws-dialog :focus-visible,.ws-widget:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.ws-dialog { color:var(--text); background:var(--bg); border:1px solid var(--border-3); border-radius:18px; padding:26px; width:min(580px,90vw); max-height:85dvh; overflow:auto; box-shadow:0 24px 90px #0008; z-index:20000; }
-.ws-dialog::backdrop { background:#0008; backdrop-filter:blur(6px); }
+.ws-dialog { position:fixed; inset:0; margin:auto; box-sizing:border-box; color:var(--text); background:var(--bg); border:1px solid var(--border-3); border-radius:18px; padding:26px; width:min(580px,calc(100vw - 32px)); height:fit-content; max-height:calc(100dvh - 32px); overflow:auto; box-shadow:0 24px 90px color-mix(in srgb,var(--bg-5) 55%,transparent); z-index:20000; }
+.ws-dialog::backdrop { background:color-mix(in srgb,var(--bg-5) 60%,transparent); backdrop-filter:blur(6px); }
 .ws-dialog h2 { color:var(--bright-text); font-size:24px; margin:0 0 16px; }
 .ws-dialog h3 { font-size:20px; margin:20px 0 10px; }
 .ws-close { float:right; }
@@ -37,7 +37,7 @@ body > nav.ws-rail { width:54px; }
 #ws-background.ws-background-home { z-index:0; }
 body:has(#homeContent[style*="display: none"]) #ws-background.ws-background-home { display:none; }
 #homeContent { z-index:1; }
-#homeContent:has(#ws-home) { position:relative; top:auto; left:auto; transform:none; margin:110px auto 50px; width:min(900px,calc(100% - 230px)); margin-left:max(205px,calc((100% - 800px)/2)); text-align:center; }
+#homeContent:has(#ws-home) { position:relative; top:auto; left:auto; transform:none; margin:0 auto 50px; width:min(900px,calc(100% - 230px)); margin-left:max(205px,calc((100% - 800px)/2)); text-align:center; }
 #ws-home { margin:30px auto; text-align:left; }
 .ws-home-shortcuts { text-align:center; }
 .ws-widgets { display:flex; flex-wrap:wrap; gap:18px; align-items:flex-start; margin:24px 0; }
@@ -51,10 +51,10 @@ body:has(#homeContent[style*="display: none"]) #ws-background.ws-background-home
 #ws-games h3 { margin-bottom:10px; }
 #ws-pill { position:fixed; top:10px; left:50%; transform:translateX(-50%); z-index:10010; border:1px solid var(--border-3); border-radius:20px; background:var(--bg); padding:4px; max-width:85vw; }
 #ws-pill .ws-clock { border:0; background:transparent; margin:0; }
-#ws-away { position:fixed; inset:0; background:#f8fafd; color:#242424; z-index:2147483646; padding:30px; }
+#ws-away { position:fixed; inset:0; background:var(--bg); color:var(--text); z-index:2147483646; padding:30px; }
 #ws-away iframe { width:100%; height:100%; border:0; }
 #ws-snow { position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:10005; }
-#ws-snow i { position:absolute; top:-20px; color:#fff; font-style:normal; animation:ws-fall 14s linear infinite; }
+#ws-snow i { position:absolute; top:-20px; color:var(--bright-text); font-style:normal; animation:ws-fall 14s linear infinite; }
 @keyframes ws-fall { to { transform:translate(40px,110vh); } }
 .ws-glass .settings-container,.ws-glass .ws-widget,.ws-glass .browser-controls,.ws-glass nav.ws-sidebar,.ws-glass .ws-dialog { background:color-mix(in srgb,var(--bg) 65%,transparent); backdrop-filter:blur(22px); }
 .ws-custom-font body,.ws-custom-font body *:not(i):not(svg):not(path) { font-family:var(--ws-font); }
@@ -64,7 +64,56 @@ body:has(#homeContent[style*="display: none"]) #ws-background.ws-background-home
 .viewframe.ws-split { display:block !important; opacity:1 !important; pointer-events:auto !important; transform:none !important; }
 .graip-reduced-motion *, .graip-reduced-motion *::before,.graip-reduced-motion *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
 @media(prefers-reduced-motion:reduce) { #ws-snow { display:none; } * { animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } }
-@media(max-width:900px) { body > nav.ws-sidebar { top:auto; bottom:8px; left:8px; right:8px; width:auto; height:56px; padding:3px; display:flex !important; } body > nav.ws-sidebar ul { flex-direction:row; overflow:auto; } body > nav.ws-sidebar ul li { flex:none; width:38px !important; } body > nav.ws-sidebar .ws-nav-label { display:none; } #ws-collapse { width:35px; } #homeContent:has(#ws-home) { width:90%; margin:100px auto 90px; } .ws-widgets { justify-content:center; } .ws-widget { transform:none !important; } }
+@media(max-width:900px) { body > nav.ws-sidebar { top:auto; bottom:8px; left:8px; right:8px; width:auto; height:56px; padding:3px; display:flex !important; } body > nav.ws-sidebar ul { flex-direction:row; overflow:auto; } body > nav.ws-sidebar ul li { flex:none; width:38px !important; } body > nav.ws-sidebar .ws-nav-label { display:none; } #ws-collapse { width:35px; } #homeContent:has(#ws-home) { width:calc(100% - 32px); margin:0 auto 90px; } .ws-widgets { justify-content:center; } .ws-widget { transform:none !important; } }
 
 #homeContent:has(#ws-home) .searchathome { width:min(500px,100%); margin:auto; }
 #newtab-search input { padding:12px; border-radius:10px; background:var(--bg-2); color:var(--text); border:1px solid var(--border-3); }
+
+/* The hero owns one viewport; widgets retain their existing design below it. */
+#ws-hero { min-height:100svh; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:64px 0; }
+#ws-hero > br { display:none; }
+#ws-hero .online-users { position:static; transform:none; display:block; margin:0; font-size:15px; }
+#homeContent:has(#ws-home) #ws-hero .searchathome { display:flex; align-items:center; gap:10px; flex:none; margin:0; padding:0 12px; box-sizing:border-box; }
+#ws-hero .searchathome #homesearch { flex:1; min-width:0; width:0; margin:0 !important; }
+#ws-hero .searchathome i { flex:none; margin:0 !important; }
+#ws-hero #splash { margin:0; }
+#ws-home { padding-bottom:24px; }
+.ws-home-obscured { visibility:hidden; pointer-events:none; }
+#newtab-search { display:flex; align-items:stretch; gap:8px; width:min(500px,100%); min-width:0; margin:0; }
+#newtab-search input { flex:1 1 0; width:0; min-width:0; box-sizing:border-box; }
+#newtab-search button { flex:0 0 auto; position:static; min-height:44px; padding:10px 16px; border:1px solid var(--border-3); border-radius:10px; color:var(--bright-text); background:var(--bg-3); }
+.ws-dialog input,.ws-dialog textarea,.ws-dialog select,.ws-settings input,.ws-settings select,.ws-settings textarea { box-sizing:border-box; max-width:100%; }
+.ws-dialog button,.ws-button,.ws-widget button { min-height:40px; }
+.ws-dialog,.ws-setting-group,#ws-games { overflow-wrap:anywhere; }
+.ws-widget { max-width:100%; }
+#ws-pill { box-sizing:border-box; width:max-content; max-height:calc(100dvh - 32px); overflow:auto; text-align:center; }
+/* Toasts are notifications at the viewport edge, not centered modal dialogs. */
+.toast-container { position:fixed; top:auto !important; bottom:24px; right:20px; left:auto; width:min(340px,calc(100vw - 32px)); height:0; transform:none; pointer-events:none; }
+.toast { box-sizing:border-box; min-height:44px; color:var(--text); pointer-events:auto; overflow-wrap:anywhere; }
+.toast-content { min-width:0; }
+@media(max-width:900px) {
+    #ws-hero { min-height:calc(100svh - 76px); padding:48px 0; }
+    body > nav.ws-sidebar { box-sizing:border-box; height:60px; gap:4px; overflow:hidden; }
+    body > nav.ws-sidebar ul { flex:1; min-width:0; justify-content:flex-start; }
+    body > nav.ws-sidebar ul li { width:42px !important; min-width:42px; }
+    body > nav.ws-sidebar a { min-height:42px; box-sizing:border-box; padding:0 8px; }
+    #ws-collapse { flex:0 0 40px; width:40px; min-height:44px; }
+    .ws-widget { max-width:100%; }
+    .ws-field { min-width:0; }
+    .ws-field > span { overflow-wrap:anywhere; }
+    .ws-dialog { padding:20px; }
+    .ws-dialog .ws-close { float:none; display:block; margin:0 0 12px auto; }
+    .toast-container { bottom:calc(80px + env(safe-area-inset-bottom,0px)) !important; right:16px !important; left:16px !important; width:auto !important; }
+    .ws-widget form button { min-width:44px; }
+    .ws-settings .ws-row > span { flex-basis:100%; }
+    #ws-pill { top:8px; }
+}
+
+@media(max-width:900px) { .mobile-game-dialog-panel { box-sizing:border-box; max-width:calc(100vw - 32px); max-height:calc(100dvh - 32px); overflow:auto; } .mobile-game-dialog-close { min-width:40px; min-height:40px; } }
+@media(max-width:900px) {
+    /* Keep browser tools reachable without widening the document on phones. */
+    .browser-buttons > .hcontainer { box-sizing:border-box; width:100%; max-width:100vw; overflow-x:auto; align-items:center; padding:0 4px; }
+    .browser-buttons button { flex:0 0 40px; width:40px; min-height:40px; }
+    .browser-buttons input { flex:1 0 140px; min-width:0; box-sizing:border-box; }
+    #ws-hero #homesearch { color:var(--text); }
+}

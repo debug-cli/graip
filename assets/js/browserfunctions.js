@@ -579,10 +579,17 @@ function scrubDocumentUrl() {
   try {
     const here = new URL(window.location.href);
     if (!here.search) return;
-    // `launch` is the only parameter the page needs to boot with a browser UI;
-    // everything else (?url=, ?site=, ...) is dropped from history.
+    // Retain UI deep links until shell boot has consumed them. Only allowlisted
+    // section names survive; visited destinations (?url=, ?site=, ...) do not.
     const keep = new URLSearchParams();
     if (here.searchParams.get("launch")) keep.set("launch", "1");
+    const sections = ["general", "gaming", "cloaking", "proxy", "info", "debug", "backup", "updates", "workspace"];
+    const settings = here.searchParams.get("settings");
+    if (settings === "1" || sections.includes(settings)) {
+      keep.set("settings", settings);
+      const section = here.searchParams.get("section");
+      if (sections.includes(section)) keep.set("section", section);
+    }
     const query = keep.toString();
     window.history.replaceState({}, "", here.pathname + (query ? `?${query}` : "") + here.hash);
   } catch (error) {

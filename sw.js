@@ -62,6 +62,7 @@ const SHELL_ASSETS = [
 	"/assets/js/colors.js",
 	"/assets/js/workspace-core.js",
 	"/assets/js/workspace.js",
+	"/assets/js/launch-links.js",
 	"/assets/css/workspace.css",
 	"/assets/js/t.js",
 	"/assets/js/cursor.js",

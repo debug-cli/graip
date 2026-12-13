@@ -56,7 +56,7 @@
         // why is there a comment here you may ask? well, i don't know. i just put it here. okay now go away this code is NOT interesting twin.
         const params = new URLSearchParams(window.location.search)
         if (!params.get("launch") && !params.get("settings")) {
-            window.location.replace('/start.html');
+            window.location.replace('/start.html' + window.location.search);
         }
     </script>
     <meta name="title" content="Graip">
@@ -1793,7 +1793,7 @@ window.graipStartFog && window.graipStartFog()
             sessionStorage.removeItem("graip_skipLeaveGuard")
             const params = new URLSearchParams(window.location.search)
             if (!params.get("launch") && !params.get("settings")) {
-                window.location.href = "/start.html"
+                window.location.href = "/start.html" + window.location.search
             }
             if (params.get("page") && params.get("launch")) {
                 navTo(params.get("page"))

@@ -89,3 +89,21 @@ that requirement.
   `workspace.css`. No framework, generated bundle, or package manifest is needed.
 
 Run `node --test tests/*.test.js` to check existing contracts and workspace logic.
+
+## Layout and entry-link behavior
+
+Workspace dialogs (including the tour and bookmarks) use a shared fixed,
+viewport-centered native dialog style, with 16 px minimum viewport margins.
+Home's hero occupies a vertically centered viewport-height region; the online
+count participates in that flow, and workspace widgets follow below it. Open
+shell drawers hide and make Home inert until they close. At phone widths the
+sidebar uses its icon-only, internally scrollable rail; browser tools scroll
+within their own row instead of widening the page. Notifications remain at the
+viewport edge above the mobile rail rather than using modal centering.
+
+Settings deep links survive the browser's privacy-oriented URL scrubbing. Only
+known section names (or `settings=1`, optionally with a known `section`) are
+retained; destination URLs are still removed. Decoy launch links carry the same
+allowlisted Settings parameters. A standalone new tab fetches the selected local
+game catalog if no ready parent-shell catalog is available, so recommendations
+are not dependent on parent load timing.
