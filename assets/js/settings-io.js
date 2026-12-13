@@ -46,7 +46,7 @@
   const WISP_KEYS = ["graip_wispUrlSelected", "graip_wispUrlCustom"];
   const WISP_STATE_KEYS = ["graip_wispUrl", "graip_wispUrlFallback", "graip_wispUrlVerifiedAt"];
 
-  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum", "jsonArray", "number"];
+  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum", "workspace", "jsonArray", "number"];
 
   /**
    * Every setting the site owns, grouped the way the Settings sidebar is.
@@ -56,6 +56,7 @@
    * pins an enum to the values the UI offers.
    */
   const SCHEMA = [
+    { key: "graip_workspace", group: "appearance", label: "Workspace preferences, widgets and bookmarks", type: "workspace" },
     // ------------------------------------------------------------- appearance
     { key: "graip_theme", group: "appearance", label: "Theme", type: "token" },
     { key: "graip_reduceMotion", group: "appearance", label: "Reduce motion", type: "bool" },
@@ -203,6 +204,15 @@
    */
   function sanitize(entry, raw) {
     if (!entry) return { ok: false, reason: "unknown setting" };
+
+    if (entry.type === "workspace") {
+      try {
+        const core = global.GraipWorkspaceCore;
+        const value = typeof raw === "string" ? JSON.parse(raw) : raw;
+        return core && JSON.stringify(value).length <= 48000 && core.validate(value)
+          ? { ok: true, value: JSON.stringify(value) } : { ok: false, reason: "invalid workspace preferences" };
+      } catch (_) { return { ok: false, reason: "invalid workspace JSON" }; }
+    }
 
     if (entry.type === "bool") {
       const text = String(raw).trim().toLowerCase();

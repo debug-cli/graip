@@ -467,6 +467,8 @@ function restoreTabSession() {
 }
 
 function switchTab(tId) {
+  const previous = bTabs.find(t => t.id === aTab);
+  if (previous && previous.id !== tId) previous.inactiveAt = Date.now();
   aTab = tId;
 
   document.querySelectorAll(".tab").forEach((tab) => {
@@ -479,6 +481,8 @@ function switchTab(tId) {
 
   const cTab = bTabs.find((t) => t.id === tId);
   if (cTab) {
+    cTab.inactiveAt = 0;
+    if (cTab.sleeping) { cTab.sleeping = false; cTab.restoreUrl = cTab.url; }
     const input = document.getElementById("searchbar");
     if (input) input.value = cTab.url;
 
@@ -495,6 +499,7 @@ function switchTab(tId) {
     graipLog.a("tab switched", { tabId: tId });
   }
   saveTabSession();
+  typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
 }
 
 function closeTab(tId) {
@@ -538,7 +543,7 @@ function nav(i) {
   let url = i.trim();
 
   if (!url.includes(".") || url.includes(" ")) {
-    url = searchE + encodeURIComponent(url);
+    url = window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(url, localStorage.getItem("graip_searchEngine") || "Google", window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : searchE + encodeURIComponent(url);
   } else {
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       url = "https://" + url;
@@ -574,10 +579,17 @@ function scrubDocumentUrl() {
   try {
     const here = new URL(window.location.href);
     if (!here.search) return;
-    // `launch` is the only parameter the page needs to boot with a browser UI;
-    // everything else (?url=, ?site=, ...) is dropped from history.
+    // Retain UI deep links until shell boot has consumed them. Only allowlisted
+    // section names survive; visited destinations (?url=, ?site=, ...) do not.
     const keep = new URLSearchParams();
     if (here.searchParams.get("launch")) keep.set("launch", "1");
+    const sections = ["general", "gaming", "cloaking", "proxy", "info", "debug", "backup", "updates", "workspace"];
+    const settings = here.searchParams.get("settings");
+    if (settings === "1" || sections.includes(settings)) {
+      keep.set("settings", settings);
+      const section = here.searchParams.get("section");
+      if (sections.includes(section)) keep.set("section", section);
+    }
     const query = keep.toString();
     window.history.replaceState({}, "", here.pathname + (query ? `?${query}` : "") + here.hash);
   } catch (error) {
@@ -657,6 +669,8 @@ async function go(target, tabId = aTab) {
     `.viewframe[data-frame-id="${tabId}"]`
   );
   if (!viewframe) return;
+  if (cTab) cTab.loading = true;
+  typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
 
   const ubar = document.getElementById("searchbar");
 
@@ -691,6 +705,8 @@ async function go(target, tabId = aTab) {
 
   try {
     viewframe.onload = () => {
+      if (cTab) cTab.loading = false;
+      typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
       try {
         const iframeDoc =
           viewframe.contentDocument || viewframe.contentWindow.document;
@@ -762,6 +778,9 @@ async function go(target, tabId = aTab) {
  * @param {string} message
  */
 function setTabError(message, tabId = aTab) {
+  const failedTab = bTabs.find(t => t.id === tabId);
+  if (failedTab) failedTab.loading = false;
+  typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
   const tabEl = document.querySelector(`.tab[data-tab-id="${tabId}"]`);
   if (tabEl) {
     const titleEl = tabEl.querySelector("span");
@@ -1026,7 +1045,7 @@ function resolveOmniboxInput(raw) {
     return /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : "https://" + input;
   }
 
-  return (searchUrls[configured] || searchUrls.Google) + encodeURIComponent(input);
+  return window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(input, configured, window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : (searchUrls[configured] || searchUrls.Google) + encodeURIComponent(input);
 }
 
 /**
@@ -1043,11 +1062,12 @@ function installOmniboxInput() {
     if (event.key !== "Enter") return;
     const value = input.value.trim();
     if (!value) return;
-    if (!/^(![a-z]+\s)/i.test(value) && !value.startsWith("!")) {
-      // no bang: leave the page's own handler in charge
-      return;
-    }
-    event.stopPropagation();
+
+    // Pages with their own rSearch handler keep their new-tab behaviour; the
+    // shell's capture is only needed for the bang/search path they lack.
+    if (typeof window.rSearch === "function" && document.querySelector(".settings-container") === null && !value.startsWith("!")) return;
+
+    event.stopImmediatePropagation();
     event.preventDefault();
     const target = resolveOmniboxInput(value);
     const cTab = bTabs.find((t) => t.id === aTab);
@@ -1112,6 +1132,7 @@ function full() {
 }
 
 function hideBrowser() {
+  if (typeof window !== "undefined" && window.GraipTabs) window.GraipTabs.exitSplit();
   const b = document.querySelector(".browser-container");
   const frames = document.querySelectorAll(".viewframe");
   if (!b) return;
@@ -1199,3 +1220,61 @@ window.addEventListener("DOMContentLoaded", () => {
 window.addEventListener("pagehide", () => {
   if (typeof saveTabSession === "function" && bTabs.length) saveTabSession();
 });
+
+/* Shell-facing adapter: uses real tab frames, never duplicates a proxy session. */
+(function (global) {
+  if (!global.document || !global.addEventListener) return;
+  let split = false, partner = null, ratio = 50, divider;
+  const frameFor = id => document.querySelector(`.viewframe[data-frame-id="${id}"]`);
+  function refresh() {
+    const active = bTabs.find(t => t.id === aTab);
+    let line = document.getElementById('ws-loading-line');
+    if (active && active.loading) {
+      if (!line) { line = document.createElement('div'); line.id = 'ws-loading-line'; line.className = 'ws-loading-line'; line.setAttribute('role','progressbar'); line.setAttribute('aria-label','Loading active tab'); document.body.appendChild(line); }
+    } else if (line) line.remove();
+    document.querySelectorAll('.viewframe.ws-split').forEach(f => { f.classList.remove('ws-split'); ['left','width'].forEach(p => f.style.removeProperty(p)); });
+    if (divider) { divider.remove(); divider = null; }
+    if (!split || bTabs.length < 2) return;
+    if (partner === aTab || !bTabs.some(t => t.id === partner)) partner = bTabs.find(t => t.id !== aTab).id;
+    const second = bTabs.find(t => t.id === partner);
+    if (second.sleeping || second.restoreUrl) {
+      const url = second.restoreUrl || second.url;
+      second.sleeping = false; second.restoreUrl = '';
+      if (url) go(url,second.id);
+    }
+    const left = frameFor(aTab), right = frameFor(partner);
+    if (!left || !right) return;
+    left.classList.add('ws-split'); right.classList.add('ws-split');
+    left.style.left = '0'; left.style.width = `calc(${ratio}% - 4px)`;
+    right.style.left = `calc(${ratio}% + 4px)`; right.style.width = `calc(${100-ratio}% - 4px)`;
+    divider = document.createElement('div'); divider.id = 'ws-divider'; divider.tabIndex=0;
+    divider.setAttribute('role','separator'); divider.setAttribute('aria-label','Resize split view'); divider.setAttribute('aria-orientation','vertical'); divider.setAttribute('aria-valuemin','20'); divider.setAttribute('aria-valuemax','80'); divider.setAttribute('aria-valuenow',String(Math.round(ratio))); divider.style.left=`calc(${ratio}% - 4px)`;
+    function position(value) { ratio=Math.max(20,Math.min(80,value)); left.style.width=`calc(${ratio}% - 4px)`;right.style.left=`calc(${ratio}% + 4px)`;right.style.width=`calc(${100-ratio}% - 4px)`;divider.style.left=`calc(${ratio}% - 4px)`;divider.setAttribute('aria-valuenow',String(Math.round(ratio))); }
+    divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);divider.dataset.drag='1';};
+    divider.onpointermove=e=>{if(divider.dataset.drag)position(e.clientX/global.innerWidth*100);};
+    divider.onpointerup=()=>delete divider.dataset.drag;
+    divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();position(ratio+(e.key==='ArrowLeft'?-2:2));}};
+    document.body.appendChild(divider);
+  }
+  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), refresh, exitSplit:()=>{split=false;refresh();}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();} };
+  global.addEventListener('keydown',e=>{
+    if (!(e.ctrlKey||e.metaKey) || !/^[1-9]$/.test(e.key)) return;
+    if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+    const tab = e.key==='9' ? bTabs[bTabs.length-1] : bTabs[Number(e.key)-1];
+    if(tab){e.preventDefault();switchTab(tab.id);}
+  });
+  global.setInterval(()=>{
+    const C=global.GraipWorkspaceCore;
+    if(!C)return;
+    let prefs;try{prefs=C.parse(localStorage.getItem('graip_workspace'));}catch(_){return;}
+    if(!C.shouldSleep(prefs.sleep,navigator.deviceMemory))return;
+    bTabs.forEach(tab=>{
+      if(tab.id===aTab || (split && tab.id===partner) || tab.sleeping)return;
+      if(!tab.inactiveAt){tab.inactiveAt=Date.now();return;}
+      if(Date.now()-tab.inactiveAt<600000)return;
+      const frame=frameFor(tab.id); if(!frame)return;
+      tab.sleeping=true;tab.loading=false;frame.onload=null;frame.src='about:blank';scramjetFrames.delete(tab.id);
+    });
+    refresh();
+  },30000);
+})(window);

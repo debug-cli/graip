@@ -106,7 +106,7 @@ test("homepage top bar opens the built-in movie browser", () => {
 
   assert.match(
     source,
-    /<a onclick="navTo\('movies'\)" href="#" data-page="movies">/,
+    /<a onclick="navTo\('movies'\)" href="#" data-page="movies" aria-label="Movies">/,
     "the Movies tab must navigate to the built-in movies page"
   );
   assert.doesNotMatch(
@@ -383,7 +383,7 @@ test("the release version is 2.1.0 \"juice\" everywhere it is written", () => {
 
   // the shell cache name carries the release so a new build retires the old one
   const worker = read("sw.js");
-  assert.match(worker, /const SHELL_CACHE = "graip-shell-v12";/);
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v13";/);
   assert.match(worker, /"\/assets\/img\/fav\.png"/);
   assert.match(worker, /"\/assets\/img\/fav\.svg"/);
   assert.match(worker, /"\/assets\/img\/fav\.png\?v=12"/);

@@ -42,7 +42,7 @@ self.addEventListener("activate", (event) => {
  * Bump SHELL_VERSION when the list or the shell's behaviour changes; activate
  * deletes every cache that does not match.
  */
-const SHELL_CACHE = "graip-shell-v12";
+const SHELL_CACHE = "graip-shell-v13";
 const SHELL_ASSETS = [
 	"/index.html",
 	"/newtab.html",
@@ -63,6 +63,10 @@ const SHELL_ASSETS = [
 	"/assets/js/log.js",
 	"/assets/js/cloak.js",
 	"/assets/js/colors.js",
+	"/assets/js/workspace-core.js",
+	"/assets/js/workspace.js",
+	"/assets/js/launch-links.js",
+	"/assets/css/workspace.css",
 	"/assets/js/t.js",
 	"/assets/js/cursor.js",
 	"/assets/js/wisp.js",
@@ -71,9 +75,6 @@ const SHELL_ASSETS = [
 	"/assets/js/browserfunctions.js",
 	"/assets/js/debug-panel.js",
 	"/assets/js/games-drawer.js",
-	"/assets/js/workspace-core.js",
-	"/assets/js/workspace.js",
-	"/assets/css/workspace.css",
 	"/assets/js/tools.js",
 	"/assets/js/solo-game-logic.js",
 	"/assets/json/daily-word-allowed.txt",

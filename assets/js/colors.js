@@ -1,12 +1,55 @@
-/**
- * Apply the saved theme as early as possible so pages do not flash the default
- * palette. Pages that do not have the stylesheet hook (or run this before the
- * link exists) must not throw: a missing #css-theme-link used to abort this
- * script on 404.html, which left the saved theme unapplied.
- */
-const link = document.getElementById('css-theme-link');
-const theme = localStorage.getItem('graip_theme') ?? 'midnight';
-
-if (link && theme !== 'default') {
-    link.href = `/assets/css/themes/${theme}.css`;
-}
+/** Saved palettes apply early on every first-party page, without requiring shell DOM. */
+(function (global) {
+    'use strict';
+    const document = global.document;
+    if (!document || !document.getElementById) return;
+    let theme = 'midnight', raw = '';
+    try {
+        theme = global.localStorage.getItem('graip_theme') || 'midnight';
+        raw = global.localStorage.getItem('graip_workspace') || '';
+    } catch (_) { /* optional storage */ }
+    const link = document.getElementById('css-theme-link');
+    if (link && theme !== 'default') {
+        link.href = `/assets/css/themes/${theme}.css`;
+    }
+    function apply() {
+        const C = global.GraipWorkspaceCore;
+        if (!C || !document.documentElement) return;
+        const prefs = C.parse(raw);
+        C.variables.forEach(key => document.documentElement.style.removeProperty(key));
+        if (prefs.look !== 'Existing') {
+            const light = prefs.look === 'Light' || (prefs.look === 'System' && global.matchMedia && global.matchMedia('(prefers-color-scheme: light)').matches);
+            Object.entries({...C.palette(prefs.accent,light),...prefs.advanced}).forEach(([key,value]) => document.documentElement.style.setProperty(key,value));
+        }
+        if (document.createElement && document.head) {
+            let style = document.getElementById('ws-page-font');
+            if (!style) { style = document.createElement('style'); style.id = 'ws-page-font'; document.head.appendChild(style); }
+            style.textContent = prefs.font ? 'body,button,input,select,textarea,p,h1,h2,h3,a,span {font-family:"'+prefs.font+'",sans-serif}' : '';
+            // Mirror the shell's font-link behavior so non-bundled fonts load
+            // on sub-pages too, instead of silently falling back.
+            const bundled = ['onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf','sfc'];
+            let font = document.getElementById('ws-google-font');
+            if (prefs.font && !bundled.includes(prefs.font.toLowerCase())) {
+                if (!font) { font = document.createElement('link'); font.id = 'ws-google-font'; font.rel = 'stylesheet'; document.head.appendChild(font); }
+                font.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(prefs.font) + '&display=swap';
+            } else if (font) { font.remove(); }
+        }
+        document.documentElement.classList.toggle('graip-reduced-motion', (() => {
+            try { return global.localStorage.getItem('graip_reduceMotion') === 'yes'; } catch (_) { return false; }
+        })());
+    }
+    if (global.GraipWorkspaceCore) apply();
+    else if (raw && document.createElement && document.head) {
+        const script = document.createElement('script');
+        script.src = '/assets/js/workspace-core.js'; script.onload = apply;
+        document.head.appendChild(script);
+    }
+    if (global.addEventListener) global.addEventListener('storage',event => {
+        if (event.key === 'graip_workspace') { raw = event.newValue || ''; apply(); }
+        if (event.key === 'graip_theme' && link) { const name = event.newValue || 'midnight'; link.href = name === 'default' ? '/assets/css/colors.css' : `/assets/css/themes/${name}.css`; }
+    });
+    if (global.matchMedia) {
+        const media = global.matchMedia('(prefers-color-scheme: light)');
+        if (media.addEventListener) media.addEventListener('change',apply);
+    }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

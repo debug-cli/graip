@@ -298,7 +298,7 @@ test("service worker precaches the new tools and solo game pages and scripts", (
   ]) {
     assert.ok(worker.includes(`"${asset}"`), `${asset} is missing from the offline shell list`);
   }
-  assert.match(worker, /const SHELL_CACHE = "graip-shell-v12";/, "keep the existing cache name unless a schema/version change requires a bump");
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v13";/, "retain PR #12's cache version while combining both asset lists");
 });
 
 test("mobile navigation uses auto-flow instead of a fixed item count", () => {

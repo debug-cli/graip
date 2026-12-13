@@ -38,9 +38,12 @@
     <script src="/assets/js/cursor.js" defer></script>
     <script src="/assets/js/log.js"></script>
     <script src="/assets/js/cloak.js"></script>
+    <script src="/assets/js/workspace-core.js"></script>
     <script src="/assets/js/colors.js"></script>
     <script src="/assets/splashes/splash.js" defer></script>
     <script src="/assets/js/debug-panel.js" defer></script>
+    <script src="/assets/js/workspace.js" defer></script>
+    <link rel="stylesheet" href="/assets/css/workspace.css">
     <script src="/assets/js/settings-io.js" defer></script>
     <script src="/homework/english.bundle.js"></script>
     <script src="/assets/js/proxy-errors.js"></script>
@@ -51,9 +54,12 @@
     <script src="/assets/js/lib/particles.js"></script>
     <script>
         // why is there a comment here you may ask? well, i don't know. i just put it here. okay now go away this code is NOT interesting twin.
-        const params = new URLSearchParams(window.location.search)
-        if (!params.get("launch")) {
-            window.location.replace('/start.html');
+        // Capture the raw query first: browserfunctions scrubs the address bar
+        // before this handler runs, and Settings deep links must survive it.
+        window.graipBootParams = new URLSearchParams(window.location.search);
+        const params = window.graipBootParams;
+        if (!params.get("launch") && !params.get("settings")) {
+            window.location.replace('/start.html' + window.location.search);
         }
     </script>
     <meta name="title" content="Graip">
@@ -88,7 +94,7 @@
         <ul>
             <li style="width: 40px;">
                 <a onclick="navTo('home?launch=1')" style="margin-top: 7.5px; margin-left: 10px;" href="#"
-                    data-page="home">
+                    data-page="home" aria-label="Home">
                     <div class="hcontainer">
                         <img src="/assets/img/fav.png" style="height: 24px; margin-top: -1px; margin-right: -0px;"
                             alt="">
@@ -97,12 +103,12 @@
             </li>
             <li class="divider"></li>
             <li>
-                <a onclick="toggleGames()" href="#" data-page="games">
+                <a onclick="toggleGames()" href="#" data-page="games" aria-label="Games">
                     <i class="ri-gamepad-line"></i>
                 </a>
             </li>
             <li>
-                <a onclick="toggleApps()" href="#" data-page="apps">
+                <a onclick="toggleApps()" href="#" data-page="apps" aria-label="Apps">
                     <i class="ri-apps-line"></i>
                 </a>
             </li>
@@ -112,25 +118,25 @@
                 </a>
             </li>
             <li>
-                <a onclick="navTo('movies')" href="#" data-page="movies">
+                <a onclick="navTo('movies')" href="#" data-page="movies" aria-label="Movies">
                     <i class="ri-video-line"></i>
                 </a>
             </li>
             <li>
                 <a onclick="navTo('vms'); showToast('success', 'VMs are still in beta! Report bugs on the repo/Discord.', 'fas fa-exclamation-triangle')"
-                    href="#" data-page="vms">
+                    href="#" data-page="vms" aria-label="Virtual machines">
                     <i class="ri-computer-line"></i>
                 </a>
             </li>
             <li>
                 <a onclick="navTo('assistant')"
-                    href="#" data-page="ai">
+                    href="#" data-page="ai" aria-label="Assistant">
                     <i class="ri-robot-2-line"></i>
                 </a>
             </li>
             <li class="divider"></li>
             <li>
-                <a onclick="togglePartners()" href="#" data-page="movies">
+                <a onclick="togglePartners()" href="#" data-page="movies" aria-label="Special thanks">
                     <i class="ri-shake-hands-fill"></i>
                 </a>
             </li>
@@ -142,7 +148,7 @@
             </li>
             -->
             <li>
-                <a onclick="toggleSettings()" href="#" data-page="dc">
+                <a onclick="toggleSettings()" href="#" data-page="dc" aria-label="Settings">
                     <i class="ri-settings-3-line"></i>
                 </a>
             </li>
@@ -381,7 +387,7 @@
                         about:blank</button>
                     <br><br>
                     <h2>Auto about:blank</h2>
-                    <p>On every visit, move the site into an about:blank tab and send this tab to Google Classroom.
+                    <p>On the first click of each visit, move the site into an about:blank tab and send this tab to your panic destination.
                         Meant for filters that report the address you opened. Off by default.</p>
                     <!--
                         The panic toggle below is inserted by assets/js/debug-panel.js so it
@@ -486,7 +492,7 @@
                         another device, another deployment, or back again after clearing site data.</p>
                     <p class="hint">The file holds preferences only — theme, cloak and panic options, Wisp route,
                         search engine, game store and logging. It never contains your tabs, your history or the debug
-                        log.</p>
+                        log. Workspace backups also include your bookmarks, notes, tasks and recent games; treat backup files as private. Background image files are never included.</p>
 
                     <div class="hcontainer debug-buttons">
                         <button class="button" onclick="GraipSettings.download()">
@@ -716,12 +722,7 @@
                     <button onclick="r()">
                         <i class="far fa-rotate-right"></i>
                     </button>
-                    <input type="text" id="searchbar" onkeydown="((e) => {
-                        if (e.key === 'Enter' || e.key === 'enter') {
-                            console.log('hi')
-                            rSearch(this.value.trim())
-                        }
-                    })" placeholder="search anything...">
+                    <input type="text" id="searchbar" placeholder="search anything...">
                     <button onclick="full()">
                         <i class="far fa-expand"></i>
                     </button>
@@ -853,6 +854,7 @@
 
                 let skipped = 0
 
+                if (type === "games") { window.graipGames = items; document.dispatchEvent(new CustomEvent("graipGamesReady", { detail: items })); }
                 items.forEach(item => {
                     // Entries without a name or target are unusable; drop them
                     // instead of rendering a tile that does nothing.
@@ -882,6 +884,7 @@
                             if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
                                 openMobileGame(item)
                             } else {
+                                window.GraipWorkspace && window.GraipWorkspace.rememberGame(item);
                                 toggleGames()
                                 navTo(`play.html?launch=${encodeURIComponent(item.url)}&graipOverlay=1`)
                             }
@@ -1014,6 +1017,7 @@
         function launchMobileGame() {
             if (!selectedMobileGame) return
             const game = selectedMobileGame
+            window.GraipWorkspace && window.GraipWorkspace.rememberGame(game)
             closeMobileGame()
             toggleGames()
             navTo(`play.html?launch=${encodeURIComponent(game.url)}&graipOverlay=1`)
@@ -1136,16 +1140,6 @@
             }
         }
     </script>
-    <script>
-        const inp = document.getElementById("searchbar")
-
-        inp.addEventListener("keydown", e => {
-            if (e.key === "Enter") {
-                nav(inp.value)
-                console.log("i")
-            }
-        })
-    </script>
     <script defer>
         window.addEventListener("load", () => {
             const frames = document.querySelectorAll(".viewframe")
@@ -1183,6 +1177,7 @@
          * (/?launch=1&settings=1&section=proxy) land on the right panel.
          */
         function switchSettingsPage(target) {
+            if (typeof target !== "string" || !/^[a-z][a-z0-9-]*$/.test(target)) return
             const page = target ? document.querySelector(`#settings-${target}`) : null
             if (!page) return
 
@@ -1522,16 +1517,7 @@
 
             let url = input;
             if (!url.includes(".") || url.includes(" ")) {
-                const searchEngine = localStorage.getItem("graip_searchEngine") || "Google";
-                const searchUrls = {
-                    Google: "https://google.com/search?q=",
-                    DuckDuckGo: "https://duckduckgo.com/search?q=",
-                    Bing: "https://bing.com/search?q=",
-                    Startpage: "https://startpage.com/search?q=",
-                    Qwant: "https://qwant.com/search?q=",
-                    Brave: "https://search.brave.com/search?q=",
-                };
-                url = (searchUrls[searchEngine] || searchUrls.Google) + encodeURIComponent(url);
+                url = window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(url, localStorage.getItem("graip_searchEngine") || "Google", window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : "https://google.com/search?q=" + encodeURIComponent(input);
             } else {
                 if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     url = "https://" + url;
@@ -1813,9 +1799,9 @@ window.graipStartFog && window.graipStartFog()
         window.addEventListener("DOMContentLoaded", () => {
             // one-shot flag set by the settings importer before it reloads
             sessionStorage.removeItem("graip_skipLeaveGuard")
-            const params = new URLSearchParams(window.location.search)
-            if (!params.get("launch")) {
-                window.location.href = "/start.html"
+            const params = window.graipBootParams || new URLSearchParams(window.location.search)
+            if (!params.get("launch") && !params.get("settings")) {
+                window.location.href = "/start.html" + window.location.search
             }
             if (params.get("page") && params.get("launch")) {
                 navTo(params.get("page"))
@@ -1824,8 +1810,8 @@ window.graipStartFog && window.graipStartFog()
             // apps.html, partners.html and movieframe.html point here (with
             // target="_top"), so their settings entry opens the real panel
             // instead of a missing /pages/settings.html.
-            if (params.get("settings") && params.get("launch")) {
-                const settingsSection = (params.get("section") || "").trim()
+            if (params.get("settings")) {
+                const settingsSection = (params.get("section") || (params.get("settings") !== "1" ? params.get("settings") : "")).trim()
                 toggleSettings()
                 if (settingsSection) {
                     switchSettingsPage(settingsSection)
