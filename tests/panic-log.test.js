@@ -215,7 +215,11 @@ test("log_clears_and_persists_through_storage", async () => {
   // clearing keeps exactly one entry: the "log cleared" note itself
   assert.equal(log.entries().length, 1);
   assert.equal(log.entries()[0].message, "log cleared");
-  assert.equal(localStorage.getItem("graip_debugLog"), null);
+  const clearedRaw = localStorage.getItem("graip_debugLog");
+  assert.ok(clearedRaw, "clear writes an empty buffer with a clearedAt stamp");
+  const cleared = JSON.parse(clearedRaw);
+  assert.equal(cleared.entries.length, 0);
+  assert.ok(cleared.clearedAt, "clear stamps clearedAt");
 });
 
 test("every_first_party_page_captures_errors", () => {
@@ -798,6 +802,7 @@ function loadBrowserHelpers(sessionSeed) {
     scramjetFrames: new Map(),
     scramjetFrameFor: async () => ({ go() {} }),
     aTab: 0,
+    switchedByKeyboard: false,
     tabCounter: 1,
     bTabs: [],
     go: () => {},

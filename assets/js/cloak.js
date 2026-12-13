@@ -661,6 +661,13 @@ ${extraCss || ""}
             frame.addEventListener("load", () => attachFrame(frame), { once: false });
           }
           global.document.querySelectorAll(".viewframe").forEach(attachFrame);
+          // m5-7: catch viewframes created later via a delegated load listener.
+          if (global.document.addEventListener) {
+            global.document.addEventListener("load", (loadEvent) => {
+              const el = loadEvent.target;
+              if (el && el.classList && el.classList.contains("viewframe")) attachFrame(el);
+            }, true);
+          }
         } catch (_) { /* cross-origin frame: ignore */ }
       }
       return false;

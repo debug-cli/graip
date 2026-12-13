@@ -1,4 +1,5 @@
 let aTab = 0;
+let switchedByKeyboard = false;
 let tabCounter = 1;
 let bTabs = [];
 
@@ -511,7 +512,8 @@ function switchTab(tId) {
         go(pending, tId);
       }
     }
-    graipLog.a("tab switched", { tabId: tId });
+    graipLog.a("tab switch", { tabId: tId, via: switchedByKeyboard ? 'keyboard' : 'click' });
+  if (cTab && cTab.restoreUrl) graipLog.a('tab woke', { tabId: tId });
   }
   saveTabSession();
   typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
@@ -604,9 +606,12 @@ function nav(i) {
  * point of an omnibox), but the *document* URL is rewritten to a path-only value
  * and anything stored is scrubbed by clearBrowserTraces().
  */
+
+/**
+ * Remove Settings deep-link parameters from the address bar once the shell has
+ * consumed them, so they do not linger in history or get re-applied on reload.
+ */
 function stripSettingsParams() {
-  // Remove Settings deep-link parameters from the address bar once the shell has
-  // consumed them, so they do not linger in history or get re-applied on reload.
   try {
     const here = new URL(window.location.href);
     const keep = new URLSearchParams();
@@ -618,6 +623,19 @@ function stripSettingsParams() {
   }
 }
 
+/**
+ * Keep proxied URLs out of places that outlive the visit.
+ *
+ * Two things leak here:
+ *  - the top-level document's own URL, which the browser shows (and keeps in
+ *    history) when the user later navigates away;
+ *  - the tab strip, which is fine on screen but must not be remembered after a
+ *    panic.
+ *
+ * The address bar inside the app still shows the visited URL (that is the whole
+ * point of an omnibox), but the *document* URL is rewritten to a path-only value
+ * and anything stored is scrubbed by clearBrowserTraces().
+ */
 function scrubDocumentUrl() {
   try {
     const here = new URL(window.location.href);
@@ -1302,7 +1320,7 @@ window.addEventListener("pagehide", () => {
     function position(value) { ratio=Math.max(20,Math.min(80,value)); left.style.width=`calc(${ratio}% - 4px)`;right.style.left=`calc(${ratio}% + 4px)`;right.style.width=`calc(${100-ratio}% - 4px)`;divider.style.left=`calc(${ratio}% - 4px)`;divider.setAttribute('aria-valuenow',String(Math.round(ratio))); }
     divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);divider.dataset.drag='1';};
     divider.onpointermove=e=>{if(divider.dataset.drag)position(e.clientX/global.innerWidth*100);};
-    divider.onpointerup=()=>delete divider.dataset.drag;
+    divider.onpointerup=()=>{delete divider.dataset.drag;graipLog.a('divider resize',{via:'pointer'});};
     divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();graipLog.a('divider resize',{});position(ratio+(e.key==='ArrowLeft'?-2:2));}};
     document.body.appendChild(divider);
   }
@@ -1311,7 +1329,7 @@ window.addEventListener("pagehide", () => {
     if (!(e.ctrlKey||e.metaKey) || !/^[1-9]$/.test(e.key)) return;
     if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
     const tab = e.key==='9' ? bTabs[bTabs.length-1] : bTabs[Number(e.key)-1];
-    if(tab){e.preventDefault();switchTab(tab.id);}
+    if(tab){e.preventDefault();switchedByKeyboard=true;switchTab(tab.id);switchedByKeyboard=false;}
   });
   global.setInterval(()=>{
     const C=global.GraipWorkspaceCore;

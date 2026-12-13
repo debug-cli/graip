@@ -308,7 +308,12 @@
               ? window.GraipWorkspaceCore.resolvePlayTarget(window.location.href)
               : null;
             if (resolved) {
-              gameframe.src = resolved.href;
+              // B5-1: for same-origin targets use path+search+hash so the
+              // frame loads the real URL, not the sentinel origin.
+              const src = resolved.origin === window.location.origin
+                ? resolved.pathname + resolved.search + resolved.hash
+                : resolved.href;
+              gameframe.src = src;
             } else {
               // Unsafe launch target: show an error and do not navigate.
               gameframe.onerror = null;
@@ -320,6 +325,7 @@
             gameframe.focus()
             gameframe.onload = () => {
                 const doc = gameframe.contentDocument
+                if (!doc) return;
                 const head = doc.head
 
                 const script = doc.createElement("script");

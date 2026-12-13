@@ -126,7 +126,7 @@ function tabsHarness(mode='On',memory=4) {
   context.window=context;context.GraipWorkspaceCore=C;
   context.addEventListener=(name,fn)=>{if(name==='keydown')key=fn;};
   context.setInterval=fn=>{interval=fn;};
-  vm.runInContext(`var aTab=1; var bTabs=[{id:1,url:'https://one.example'},{id:2,url:'https://two.example',inactiveAt:Date.now()-601000},{id:3,url:'https://three.example',inactiveAt:Date.now()-1000}]; var scramjetFrames=new Map([[2,{}]]); var switched=[]; function switchTab(id){aTab=id;switched.push(id);} function newTab(){} function go(){}`,context);
+  vm.runInContext(`var aTab=1; var switchedByKeyboard=false; var bTabs=[{id:1,url:'https://one.example'},{id:2,url:'https://two.example',inactiveAt:Date.now()-601000},{id:3,url:'https://three.example',inactiveAt:Date.now()-1000}]; var scramjetFrames=new Map([[2,{}]]); var switched=[]; function switchTab(id){aTab=id;switched.push(id);} function newTab(){} function go(){}`,context);
   const source=read('assets/js/browserfunctions.js');
   vm.runInContext(source.slice(source.indexOf('function stripSettingsParams()')),context);
   return {context,frames,run:()=>interval(),key:e=>key(e)};
@@ -350,7 +350,7 @@ test('CR-6: search engines map Ecosia, Wikipedia and Custom to their own URLs',(
 });
 test('CR-7: newtab search falls back to direct navigation without parent rSearch',()=>{
   const html=read('newtab.html');
-  assert.ok(html.includes("if (parent.rSearch) { parent.rSearch(query); return; }"));
+  assert.ok(html.includes("if (parent.rSearch) { parent.rSearch(query); if (window.GraipLog) window.GraipLog.action('newtab', 'search submitted', { engine }); return; }"));
   assert.ok(html.includes("window.location.href = url"));
 });
 test('CR-8: tab adapter guards nested refresh, saves URL before sleep, resets split timer, refreshes on close',()=>{
@@ -475,7 +475,7 @@ test('M4-5: log.js forwards frame entries to top and merges persist by seq',()=>
   const js=read('assets/js/log.js');
   assert.ok(js.includes('global.top.GraipLog'));
   assert.ok(js.includes('BroadcastChannel'));
-  assert.ok(js.includes('bySeq'));
+  assert.ok(js.includes('byKey'));
 });
 test('M4-5: index.html logs toggleGames and openGame',()=>{
   const html=read('index.html');
@@ -537,14 +537,16 @@ test('m4-11: bookmarks dialog has an Add bookmark form',()=>{
   assert.ok(js.includes("placeholder:'Name'"));
   assert.ok(js.includes("placeholder:'https://…'"));
 });
-test('m4-13: hero uses padding-left for sidebar offset, not margin-left',()=>{
+test('m4-13/M5-1: hero centers inside the sidebar area',()=>{
   const css=read('assets/css/workspace.css');
-  assert.match(css,/body:has\(> nav\.ws-sidebar\) #homeContent:has\(#ws-home\) \{ margin-left:0; padding-left:max/);
+  assert.match(css,/body:has\(> nav\.ws-sidebar\) #homeContent:has\(#ws-home\) \{ width:auto; margin:0 0 0 198px; padding-left:16px; padding-right:16px; \}/);
+  assert.match(css,/body:has\(> nav\.ws-rail\) #homeContent:has\(#ws-home\) \{ width:auto; margin:0 0 0 78px; padding-left:16px; padding-right:16px; \}/);
+  assert.match(css,/#homeContent:has\(#ws-home\) > \* \{ max-width:900px; width:100%; \}/);
 });
-test('n4-2: stripSettingsParams has no orphan JSDoc',()=>{
+test('n4-2/n5-1: scrubDocumentUrl JSDoc is followed by scrubDocumentUrl, not stripSettingsParams',()=>{
   const js=read('assets/js/browserfunctions.js');
-  // The JSDoc for scrubDocumentUrl should be followed by scrubDocumentUrl, not stripSettingsParams
-  assert.ok(js.includes('clearBrowserTraces().\n */\nfunction stripSettingsParams()'));
+  assert.ok(js.includes('clearBrowserTraces().\n */\nfunction scrubDocumentUrl()'));
+  assert.ok(js.includes('consumed them, so they do not linger in history or get re-applied on reload.\n */\nfunction stripSettingsParams()'));
 });
 test('n4-3: decoy redirect does not set settings inside the guard',()=>{
   const html=read('index.html');
@@ -560,8 +562,128 @@ test('n4-5: palette focuses input on open and has Escape handler',()=>{
   assert.ok(js.includes('draw(); query.focus();'));
   assert.ok(js.includes("e.key==='Escape'"));
 });
-test('n4-9: log.js does not log wasm blobs and dedupes sw configured',()=>{
+test('n4-9/m5-2: log.js omits data/blob URLs and dedupes sw configured',()=>{
   const js=read('assets/js/log.js');
-  assert.ok(js.includes('looksBinary'));
+  assert.ok(js.includes('url.protocol === "data:" || url.protocol === "blob:"'));
   assert.ok(js.includes('if (!state.swConfigured) api.configureServiceWorker();'));
+});
+
+test('B5-1: resolvePlayTarget returns the real same-origin URL, not the sentinel',()=>{
+  const {api}=vm.runInNewContext(read('assets/js/workspace-core.js')+'\n({api:GraipWorkspaceCore})',{URL,location:{origin:'https://graip.vercel.app',href:'https://graip.vercel.app/pages/play.html?launch=%2Fstores%2Fx%2F'}});
+  const r=api.resolvePlayTarget('/pages/play.html?launch=%2Fstores%2Fx%2F');
+  assert.ok(r,'resolvePlayTarget returns a URL');
+  assert.equal(r.href,'https://graip.vercel.app/stores/x/');
+  // Cross-origin stays as-is
+  const ext=api.resolvePlayTarget('/pages/play.html?launch=https://example.com/game');
+  assert.equal(ext.href,'https://example.com/game');
+  // B4-1 payloads leave src unset (resolvePlayTarget returns null)
+  for(const bad of ['/pages/play.html?launch=javascript%253Aalert(1)','/pages/play.html?launch=%20javascript:alert(1)','/pages/play.html?launch=/\\evil.com','/pages/play.html?launch=data:text/html,x','/pages/play.html?launch=vbscript:msgbox']) {
+    assert.equal(api.resolvePlayTarget(bad),null,'reject: '+bad);
+  }
+});
+test('B5-1: play.html uses path+search+hash for same-origin and guards contentDocument',()=>{
+  const html=read('pages/play.html');
+  assert.ok(html.includes('resolved.origin === window.location.origin'));
+  assert.ok(html.includes('resolved.pathname + resolved.search + resolved.hash'));
+  assert.ok(html.includes('const doc = gameframe.contentDocument'));
+  assert.ok(html.includes('if (!doc) return;'));
+});
+test('B5-2: top-level entries and forwarded frame entries both land in entries() and storage',async()=>{
+  // Two vm contexts: top and frame. Frame's top is the top context.
+  // Use a mock BroadcastChannel that synchronously delivers to the top's onmessage.
+  const store=new Map();
+  const ls={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)};
+  // Shared message bus: each FakeBC instance has a unique id. postMessage
+  // delivers to all listeners except the sender's own id, matching real
+  // BroadcastChannel behavior (sender never receives its own message).
+  const bcListeners=[];
+  let bcId=0;
+  const FakeBC=class{constructor(){this._id=bcId++;}postMessage(m){for(const l of bcListeners){if(l.id!==this._id)l.fn({data:m});}}set onmessage(fn){bcListeners.push({id:this._id,fn});}};
+
+  const topCtx={URL,localStorage:ls,setTimeout,clearTimeout,BroadcastChannel:FakeBC,console:{log(){},error(){},warn(){}},location:{origin:'https://graip.vercel.app',href:'https://graip.vercel.app/'},navigator:{}}
+  topCtx.window=topCtx;topCtx.globalThis=topCtx;topCtx.top=topCtx;topCtx.addEventListener=()=>{};
+  vm.createContext(topCtx);
+  vm.runInContext(read('assets/js/log.js'),topCtx);
+  const topLog=topCtx.GraipLog;
+  // Top-level action
+  topLog.action('workspace','task add',{i:1});
+  assert.ok(topLog.entries().some(e=>e.message==='task add'),'top entry in entries()');
+  // Frame context: top is a plain object without GraipLog, so the frame
+  // cannot reach top.GraipLog directly and falls through to BroadcastChannel.
+  const frameCtx={URL,localStorage:ls,setTimeout,clearTimeout,BroadcastChannel:FakeBC,console:{log(){},error(){},warn(){}},location:{origin:'https://graip.vercel.app',href:'https://graip.vercel.app/pages/play.html'},navigator:{}}
+  frameCtx.window=frameCtx;frameCtx.globalThis=frameCtx;frameCtx.top={};frameCtx.addEventListener=()=>{};
+  vm.createContext(frameCtx);
+  vm.runInContext(read('assets/js/log.js'),frameCtx);
+  const frameLog=frameCtx.GraipLog;
+  frameLog.action('workspace','run json',{id:'tools'});
+  // Flush persist timers
+  await new Promise(resolve=>setTimeout(resolve,1000));
+  assert.ok(topLog.entries().some(e=>e.message==='run json'),'frame entry forwarded to top entries()');
+  const frameEntry=topLog.entries().find(e=>e.message==='run json');
+  assert.ok(frameEntry.frame,'forwarded entry has frame field');
+  const stored=JSON.parse(ls.getItem('graip_debugLog'));
+  assert.ok(stored.entries.some(e=>e.message==='task add'),'top entry in storage');
+  assert.ok(stored.entries.some(e=>e.message==='run json'),'frame entry in storage');
+});
+test('M5-2: private clicks do not leak user content into log entries',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("'data-log-private':'true'"));
+  assert.ok(js.includes("data-log-label','apply preset'"));
+  assert.ok(js.includes("data-log-label','open bookmark'"));
+  assert.ok(js.includes("b.setAttribute('data-log-label','open bookmark')"));
+});
+test('M5-3: update() is used for all list mutations',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("update('bookmarks'"));
+  assert.ok(js.includes("update('todos'"));
+  assert.ok(js.includes("update('presets'"));
+  assert.ok(js.includes("update('recents'"));
+  assert.ok(js.includes("update('order'"));
+});
+test('m5-1: log stack strings are scrubbed of query parameters',()=>{
+  const js=read('assets/js/log.js');
+  assert.ok(js.includes('scrubStack'));
+  assert.ok(js.includes('rawRStack'));
+});
+test('m5-2: safeUrl omits data: and blob: protocols',()=>{
+  const js=read('assets/js/log.js');
+  assert.ok(js.includes('url.protocol === "data:" || url.protocol === "blob:"'));
+});
+test('m5-4: todo checkbox uses aria-labelledby',()=>{
+  const js=read('assets/js/workspace.js');
+  assert.ok(js.includes("check.setAttribute('aria-labelledby'"));
+});
+test('m5-5: note edited, font clear, tour skip, tab woke, tab switch, divider pointer logged',()=>{
+  const ws=read('assets/js/workspace.js');
+  assert.ok(ws.includes("L('note edited')"));
+  assert.ok(ws.includes("L(f?'font set':'font clear'"));
+  assert.ok(ws.includes("L('tour skip')"));
+  const bf=read('assets/js/browserfunctions.js');
+  assert.ok(bf.includes("graipLog.a('tab woke'"));
+  assert.ok(bf.includes("graipLog.a(\"tab switch\""));
+  assert.ok(bf.includes("graipLog.a('divider resize',{via:'pointer'})"));
+});
+test('m5-6: merge keys on instanceId:seq and clear stamps clearedAt',()=>{
+  const js=read('assets/js/log.js');
+  assert.ok(js.includes('byKey'));
+  assert.ok(js.includes('clearedAt'));
+  assert.ok(js.includes('clearedAt'));
+});
+test('m5-7: cloak attaches viewframe listeners via delegated load',()=>{
+  const js=read('assets/js/cloak.js');
+  assert.ok(js.includes('el.classList.contains("viewframe")'));
+});
+test('n5-2: protocol-relative // targets are rejected',()=>{
+  const {api}=vm.runInNewContext(read('assets/js/workspace-core.js')+'\n({api:GraipWorkspaceCore})',{URL,location:{origin:'https://graip.vercel.app'}});
+  assert.equal(api.resolvePlayTarget('/pages/play.html?launch=//evil.com'),null);
+  assert.equal(api.resolvePlayTarget('/pages/play.html?launch=%2F%2Fevil.com'),null);
+});
+test('n5-5: newtab has no unreachable duplicate parent.nav block',()=>{
+  const html=read('newtab.html');
+  const count=(html.match(/parent\.nav\(query\)/g)||[]).length;
+  assert.equal(count,1,'exactly one parent.nav call');
+});
+test('n5-8: SW log is gated to top window',()=>{
+  const js=read('assets/js/log.js');
+  assert.ok(js.includes("if (typeof global.top !== 'undefined' && global.top !== global) return;"));
 });

@@ -45,7 +45,9 @@ body:has(#homeContent[style*="display: none"]) #ws-background.ws-background-home
 /* Keep the browser toolbar (and its Add bookmark star) above Home content. */
 .browser-buttons,.browser-controls { z-index:2; }
 #homeContent:has(#ws-home) { position:relative; top:auto; left:auto; transform:none; box-sizing:border-box; min-height:100dvh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:72px 0 48px; margin:0 auto; width:min(900px,calc(100% - 230px)); text-align:center; }
-body:has(> nav.ws-sidebar) #homeContent:has(#ws-home) { margin-left:0; padding-left:max(198px,calc((100% - min(900px,calc(100% - 230px)))/2)); }
+body:has(> nav.ws-sidebar) #homeContent:has(#ws-home) { width:auto; margin:0 0 0 198px; padding-left:16px; padding-right:16px; }
+body:has(> nav.ws-rail) #homeContent:has(#ws-home) { width:auto; margin:0 0 0 78px; padding-left:16px; padding-right:16px; }
+#homeContent:has(#ws-home) > * { max-width:900px; width:100%; }
 #homeContent:has(#ws-home) > #ws-home { width:100%; }
 body:not(:has(> nav)) #homeContent:has(#ws-home) { width:min(900px,calc(100% - 32px)); margin:0 auto; padding-top:48px; }
 #homeContent:has(#ws-home) .online-users { position:static; transform:none; display:block; margin:14px auto 0; }

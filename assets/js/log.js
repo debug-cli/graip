@@ -51,7 +51,19 @@
   if (broadcastChannel) {
     broadcastChannel.onmessage = (event) => {
       if (event && event.data && event.data.kind === 'graip-log' && event.data.entry) {
-        try { state.entries.push(event.data.entry); if (state.entries.length > MEMORY_LIMIT) state.entries.splice(0, state.entries.length - MEMORY_LIMIT); notify(event.data.entry); } catch (_) { /* ignore */ }
+        // B5-2: only the top-level shell stores broadcast entries, and only
+        // from other instances. Assign a local seq so merge keys stay unique.
+        if (typeof global.top === 'undefined' || global.top === global) {
+          if (event.data.from === state.instanceId) return;
+          try {
+            const entry = Object.assign({}, event.data.entry, { seq: ++state.seq, instance: event.data.from });
+            state.entries.push(entry);
+            if (state.entries.length > MEMORY_LIMIT) state.entries.splice(0, state.entries.length - MEMORY_LIMIT);
+            mirror(entry.level, entry.category, entry.message, entry.data);
+            notify(entry);
+            schedulePersist();
+          } catch (_) { /* ignore */ }
+        }
       }
     };
   }
@@ -104,6 +116,7 @@
     if (typeof value !== "string" || !value) return value;
     try {
       const url = new URL(value, global.location && global.location.href);
+      if (url.protocol === "data:" || url.protocol === "blob:") return url.protocol + "(omitted)";
       const path = url.pathname.length > 120 ? url.pathname.slice(0, 120) + "…" : url.pathname;
       return url.origin + path;
     } catch (error) {
@@ -166,20 +179,20 @@
     const store = storage();
     if (!store) return;
     try {
-      const slice = state.entries.slice(-STORAGE_LIMIT);
+      const slice = state.entries.slice(-STORAGE_LIMIT).map((e) => Object.assign({}, e, { instance: e.instance || state.instanceId }));
       const fresh = { version: VERSION, savedAt: now(), entries: slice };
-      // M4-5: merge by seq so multiple instances (shell + frames) do not
-      // overwrite each other's entries. Newer seq wins.
+      // m5-6: merge by instanceId:seq so two shell tabs do not collide on
+      // overlapping seqs. Sort by timestamp so the order is honest.
       let merged = fresh;
       const raw = store.getItem(KEYS.buffer);
       if (raw) {
         try {
           const prev = JSON.parse(raw);
           if (prev && Array.isArray(prev.entries)) {
-            const bySeq = new Map();
-            prev.entries.forEach((e) => { if (e && typeof e.seq === 'number') bySeq.set(e.seq, e); });
-            fresh.entries.forEach((e) => { if (e && typeof e.seq === 'number') bySeq.set(e.seq, e); });
-            const all = Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq).slice(-STORAGE_LIMIT);
+            const byKey = new Map();
+            prev.entries.forEach((e) => { if (e && typeof e.seq === 'number') byKey.set((e.instance || '?') + ':' + e.seq, e); });
+            fresh.entries.forEach((e) => { if (e && typeof e.seq === 'number') byKey.set((e.instance || '?') + ':' + e.seq, e); });
+            const all = Array.from(byKey.values()).sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-STORAGE_LIMIT);
             merged = { version: VERSION, savedAt: now(), entries: all };
           }
         } catch (_) { /* corrupted: use fresh */ }
@@ -260,10 +273,7 @@
       if (data !== undefined) {
         const cleaned = cleanData(data, 0);
         const json = JSON.stringify(cleaned);
-        // n4-9: avoid logging large binary blobs (wasm, base64) — replace with
-        // a small marker instead of dumping megabytes into the export.
-        const looksBinary = json && json.length > MAX_DATA_CHARS && /^(application\/octet-stream|application\/wasm)/i.test(JSON.stringify(data));
-        entry.data = (json && json.length > MAX_DATA_CHARS) || looksBinary ? { truncated: true } : cleaned;
+        entry.data = json && json.length > MAX_DATA_CHARS ? { truncated: true } : cleaned;
       }
 
       // M4-5: frame pages forward to the top-level shell's log so the
@@ -280,8 +290,8 @@
           }
         } catch (_) { /* cross-origin top: fall through */ }
       }
-      if (!forwarded && broadcastChannel) {
-        try { broadcastChannel.postMessage({ kind: 'graip-log', entry: Object.assign({}, entry, { frame: safeUrl(global.location.href) }) }); forwarded = true; } catch (_) { /* ignore */ }
+      if (!forwarded && isFrame && broadcastChannel) {
+        try { broadcastChannel.postMessage({ kind: 'graip-log', from: state.instanceId, entry: Object.assign({}, entry, { frame: safeUrl(global.location.href) }) }); forwarded = true; } catch (_) { /* ignore */ }
       }
 
       if (!forwarded) {
@@ -473,7 +483,7 @@
       const store = storage();
       if (store) {
         try {
-          store.removeItem(KEYS.buffer);
+          store.setItem(KEYS.buffer, JSON.stringify({ version: VERSION, savedAt: now(), entries: [], clearedAt: now() }));
         } catch (error) {
           /* ignore */
         }
@@ -501,18 +511,21 @@
             log("warn", "resource", `${what} failed to load`, { src: safeUrl(src) });
             return;
           }
+          const rawStack = event && event.error && event.error.stack ? String(event.error.stack).slice(0, 600) : "";
+          const scrubStack = rawStack ? rawStack.replace(/(https?:\/\/[^\s)]+?)\?[^\s):]*/g, "$1") : "";
           log("error", "uncaught", (event && event.message) || "unknown error", {
             source: event && event.filename ? safeUrl(event.filename) : "",
             line: event && event.lineno,
             column: event && event.colno,
-            stack: event && event.error && event.error.stack ? String(event.error.stack).slice(0, 600) : "",
+            stack: scrubStack,
           });
         }, true);
 
         global.addEventListener("unhandledrejection", (event) => {
           const reason = event && event.reason;
+          const rawRStack = reason && reason.stack ? String(reason.stack).slice(0, 600) : "";
           log("error", "unhandled-rejection", (reason && reason.message) || String(reason), {
-            stack: reason && reason.stack ? String(reason.stack).slice(0, 600) : "",
+            stack: rawRStack ? rawRStack.replace(/(https?:\/\/[^\s)]+?)\?[^\s):]*/g, "$1") : "",
           });
         });
 
@@ -637,6 +650,8 @@
           global.navigator.serviceWorker.addEventListener("message", (event) => {
             const payload = event && event.data && event.data.$graip$log;
             if (!payload || typeof payload !== "object") return;
+            // n5-8: log SW reports only in the top window to avoid duplicates.
+            if (typeof global.top !== 'undefined' && global.top !== global) return;
             log(payload.level || "info", payload.category || "sw", payload.message || "", payload.data);
           });
           global.navigator.serviceWorker.addEventListener("controllerchange", () => {

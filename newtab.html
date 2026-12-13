@@ -55,15 +55,7 @@
                     return;
                 }
             } catch (_) { /* cross-origin parent */ }
-            try { if (parent.rSearch) { parent.rSearch(query); return; } } catch (_) { /* standalone new tab */ }
-            // m4-4: in a tab frame, ask the parent shell to navigate (proxied).
-            try {
-                if (parent !== window && typeof parent.nav === 'function') {
-                    parent.nav(query);
-                    if (window.GraipLog) window.GraipLog.action('newtab', 'search submitted', { engine });
-                    return;
-                }
-            } catch (_) { /* cross-origin */ }
+            try { if (parent.rSearch) { parent.rSearch(query); if (window.GraipLog) window.GraipLog.action('newtab', 'search submitted', { engine }); return; } } catch (_) { /* standalone new tab */ }
             // No parent shell (standalone page): navigate directly.
             if (window.GraipLog) window.GraipLog.action('newtab', 'search submitted', { engine });
             let url = query;

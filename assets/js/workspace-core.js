@@ -14,11 +14,19 @@
   // Resolve a play.html launch target the way play.html does: decode the
   // launch parameter once, then decide whether it is a safe URL. This closes
   // double-encoding, leading-whitespace and backslash bypasses.
-  function resolvePlayTarget(raw) {
+  function resolvePlayTarget(raw, base) {
     if (typeof raw !== 'string' || raw.length > 2048) return null;
+    // B5-1: use the real origin when available so same-origin game URLs
+    // resolve to the actual host, not the sentinel.
+    let origin = 'https://graip.invalid';
+    try {
+      const loc = (typeof root !== 'undefined' && root.location && root.location.origin) ? root.location.origin : null;
+      if (loc && /^https?:/i.test(loc)) origin = loc;
+    } catch (_) { /* ignore */ }
+    if (typeof base === 'string' && /^https?:/i.test(base)) origin = base.replace(/\/$/, '');
     let launch;
     try {
-      const u = new URL(raw, 'https://graip.invalid/');
+      const u = new URL(raw, origin + '/');
       if (u.pathname !== '/pages/play.html' || !u.searchParams.has('launch')) return null;
       launch = u.searchParams.get('launch');
     } catch (_) { return null; }
@@ -28,16 +36,20 @@
     try { target = decodeURIComponent(launch); } catch (_) { return null; }
     target = target.trim();
     if (!target) return null;
+    // n5-2: reject protocol-relative targets after decoding.
+    if (target.startsWith('//')) return null;
     // Reject backslashes: they can be treated as forward slashes by some
     // URL parsers and turn a "same-origin path" into a protocol-relative one.
     if (target.includes('\\')) return null;
     let parsed;
-    try { parsed = new URL(target, 'https://graip.invalid/'); } catch (_) { return null; }
-    // Only http(s) URLs, and only same-origin game paths.
+    try { parsed = new URL(target, origin + '/'); } catch (_) { return null; }
+    // Only http(s) URLs.
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-    if (parsed.origin === 'https://graip.invalid') {
+    if (parsed.origin === origin) {
       // Same-origin: must be an allowlisted game root.
-      return GAME_ROOTS.some(r => parsed.pathname.startsWith(r)) ? parsed : null;
+      if (!GAME_ROOTS.some(r => parsed.pathname.startsWith(r))) return null;
+      // B5-1: rebuild on the real origin so href is the actual URL.
+      return new URL(parsed.pathname + parsed.search + parsed.hash, origin);
     }
     // Cross-origin http(s) URLs are allowed (external games).
     return parsed;
