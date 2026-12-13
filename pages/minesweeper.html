@@ -42,8 +42,9 @@
         .mine-cell[data-number="3"] { color: var(--bright-text); }
         .mine-help { margin: 14px auto; max-width: 650px; font-size: 14px; line-height: 1.5; }
         @media (max-width: 700px) {
-            body { padding: 14px 8px 28px; }
-            .mine-board { --mine-cell-size: 40px; gap: 2px; padding: 5px; }
+            body { padding: 14px 0 28px; }
+            .mine-board-scroll { width: 100%; padding: 0; }
+            .mine-board { --mine-cell-size: clamp(40px, calc(100vw / 9), 44px); gap: 0; padding: 0; border: 0; }
             .mine-toolbar { gap: 7px; }
         }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } }

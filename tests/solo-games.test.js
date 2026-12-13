@@ -15,6 +15,7 @@ test("solo game pages load mobile-friendly markup and their local scripts", () =
   assert.match(minesweeper, /\/assets\/css\/mobile\.css/);
   assert.match(minesweeper, /\/assets\/js\/minesweeper\.js/);
   assert.match(minesweeper, /value="beginner"[\s\S]*value="intermediate"[\s\S]*value="expert"/);
+  assert.match(minesweeper, /--mine-cell-size: clamp\(40px, calc\(100vw \/ 9\), 44px\)/);
   assert.match(read("assets/js/minesweeper.js"), /pointerdown/);
   assert.match(read("assets/js/minesweeper.js"), /event\.key\.toLowerCase\(\) !== "f"/);
   assert.match(read("assets/js/minesweeper.js"), /hoveredIndex >= 0 \? hoveredIndex : focusedIndex/);
