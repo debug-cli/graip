@@ -2515,6 +2515,7 @@ span.online-count {
 }
 .games-empty-state[hidden] { display: none; }
 .games-empty-state button {
+    min-height: 40px;
     padding: 8px 14px;
     border: 1px solid var(--border-3);
     border-radius: 999px;
