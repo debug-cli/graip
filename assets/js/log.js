@@ -42,7 +42,19 @@
     persistTimer: null,
     installed: false,
     swConfigured: false,
+    instanceId: Math.random().toString(36).slice(2, 10),
   };
+  let broadcastChannel = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') broadcastChannel = new BroadcastChannel('graip-log');
+  } catch (_) { /* not available */ }
+  if (broadcastChannel) {
+    broadcastChannel.onmessage = (event) => {
+      if (event && event.data && event.data.kind === 'graip-log' && event.data.entry) {
+        try { state.entries.push(event.data.entry); if (state.entries.length > MEMORY_LIMIT) state.entries.splice(0, state.entries.length - MEMORY_LIMIT); notify(event.data.entry); } catch (_) { /* ignore */ }
+      }
+    };
+  }
 
   const originalConsole = {
     log: console.log.bind(console),
@@ -155,7 +167,24 @@
     if (!store) return;
     try {
       const slice = state.entries.slice(-STORAGE_LIMIT);
-      store.setItem(KEYS.buffer, JSON.stringify({ version: VERSION, savedAt: now(), entries: slice }));
+      const fresh = { version: VERSION, savedAt: now(), entries: slice };
+      // M4-5: merge by seq so multiple instances (shell + frames) do not
+      // overwrite each other's entries. Newer seq wins.
+      let merged = fresh;
+      const raw = store.getItem(KEYS.buffer);
+      if (raw) {
+        try {
+          const prev = JSON.parse(raw);
+          if (prev && Array.isArray(prev.entries)) {
+            const bySeq = new Map();
+            prev.entries.forEach((e) => { if (e && typeof e.seq === 'number') bySeq.set(e.seq, e); });
+            fresh.entries.forEach((e) => { if (e && typeof e.seq === 'number') bySeq.set(e.seq, e); });
+            const all = Array.from(bySeq.values()).sort((a, b) => a.seq - b.seq).slice(-STORAGE_LIMIT);
+            merged = { version: VERSION, savedAt: now(), entries: all };
+          }
+        } catch (_) { /* corrupted: use fresh */ }
+      }
+      store.setItem(KEYS.buffer, JSON.stringify(merged));
     } catch (error) {
       // quota: drop the stored copy rather than break the page
       try {
@@ -231,17 +260,41 @@
       if (data !== undefined) {
         const cleaned = cleanData(data, 0);
         const json = JSON.stringify(cleaned);
-        entry.data = json && json.length > MAX_DATA_CHARS ? { truncated: true } : cleaned;
+        // n4-9: avoid logging large binary blobs (wasm, base64) — replace with
+        // a small marker instead of dumping megabytes into the export.
+        const looksBinary = json && json.length > MAX_DATA_CHARS && /^(application\/octet-stream|application\/wasm)/i.test(JSON.stringify(data));
+        entry.data = (json && json.length > MAX_DATA_CHARS) || looksBinary ? { truncated: true } : cleaned;
       }
 
-      state.entries.push(entry);
-      if (state.entries.length > MEMORY_LIMIT) {
-        state.entries.splice(0, state.entries.length - MEMORY_LIMIT);
+      // M4-5: frame pages forward to the top-level shell's log so the
+      // Debug export includes frame entries. Skip local persist when we
+      // are a frame, because the top instance owns storage.
+      const isFrame = typeof global.top !== 'undefined' && global.top !== global;
+      let forwarded = false;
+      if (isFrame) {
+        try {
+          if (global.top && global.top.GraipLog && global.top.GraipLog.log) {
+            const frameEntry = Object.assign({}, entry, { data: entry.data, frame: safeUrl(global.location.href) });
+            global.top.GraipLog.log(safeLevel, category, message, Object.assign({ frame: frameEntry.frame }, (data !== undefined ? { data: cleaned } : {})));
+            forwarded = true;
+          }
+        } catch (_) { /* cross-origin top: fall through */ }
+      }
+      if (!forwarded && broadcastChannel) {
+        try { broadcastChannel.postMessage({ kind: 'graip-log', entry: Object.assign({}, entry, { frame: safeUrl(global.location.href) }) }); forwarded = true; } catch (_) { /* ignore */ }
       }
 
-      mirror(safeLevel, entry.category, entry.message, entry.data);
+      if (!forwarded) {
+        state.entries.push(entry);
+        if (state.entries.length > MEMORY_LIMIT) {
+          state.entries.splice(0, state.entries.length - MEMORY_LIMIT);
+        }
+        mirror(safeLevel, entry.category, entry.message, entry.data);
+        schedulePersist();
+      } else {
+        mirror(safeLevel, entry.category, entry.message, entry.data);
+      }
       notify(entry);
-      schedulePersist();
       return entry;
     } catch (error) {
       return null;
@@ -532,10 +585,31 @@
                 ? event.target.closest("button, a, [role=button], [role=tab], [onclick], .app, input[type=checkbox], input[type=radio], select, summary, .settings-section")
                 : null;
               if (!target) return;
-              const label = (target.getAttribute("aria-label") || target.innerText || target.textContent || target.title || target.id || target.tagName || "control")
-                .replace(/\s+/g, " ").trim().slice(0, 100);
+              // M4-2: never read innerText or aria-label from elements marked
+              // [data-log-private]. Use a data-log-label when present, else a
+              // neutral tag-only label.
+              const isPrivate = target.closest("[data-log-private]");
+              let label;
+              if (isPrivate) {
+                label = target.getAttribute("data-log-label") || "(private)";
+              } else {
+                label = target.getAttribute("data-log-label")
+                  || target.getAttribute("aria-label")
+                  || target.innerText
+                  || target.textContent
+                  || target.title
+                  || target.id
+                  || target.tagName
+                  || "control";
+              }
+              label = String(label).replace(/\s+/g, " ").trim().slice(0, 100);
               const safeLabel = /^https?:\/\//i.test(label) ? "link" : label;
-              log("debug", "ui", `clicked ${target.tagName.toLowerCase()}${safeLabel ? `: ${safeLabel}` : ""}`);
+              const tag = target.tagName.toLowerCase();
+              if (isPrivate) {
+                log("debug", "ui", `clicked ${tag} (private)`);
+              } else {
+                log("debug", "ui", `clicked ${tag}${safeLabel ? `: ${safeLabel}` : ""}`);
+              }
             } catch (error) {
               /* event logging must never disrupt the interface */
             }
@@ -548,7 +622,7 @@
           global.document.addEventListener("change", (event) => {
             try {
               const target = event.target;
-              if (!target || !target.matches || !target.matches("input[type=checkbox], input[type=radio], select")) return;
+              if (!target || !target.matches || !target.matches("input[type=checkbox], input[type=radio], select, input[type=color], input[type=range]")) return;
               const key = target.id || target.name || target.tagName.toLowerCase();
               const value = target.type === "checkbox" || target.type === "radio" ? Boolean(target.checked) : String(target.value || "").slice(0, 80);
               log("debug", "settings", `changed ${key}`, { value });
@@ -568,7 +642,7 @@
           global.navigator.serviceWorker.addEventListener("controllerchange", () => {
             api.configureServiceWorker();
           });
-          api.configureServiceWorker();
+          if (!state.swConfigured) api.configureServiceWorker();
         }
       } catch (error) {
         originalConsole.error("[graip] log install failed:", error);

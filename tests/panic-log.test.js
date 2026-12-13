@@ -111,7 +111,7 @@ test("ui_clicks_are_logged_without_destinations_or_keyboard_events", () => {
   const { log } = loadLog({ document: doc });
   const target = {
     tagName: "A", textContent: "Open site", href: "https://visited.example/path",
-    closest: () => target, getAttribute: () => null,
+    closest: (sel) => (sel === "[data-log-private]" ? null : target), getAttribute: () => null,
   };
   listeners.click({ target });
   const entry = log.entries().find((item) => item.category === "ui");

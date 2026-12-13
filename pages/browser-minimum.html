@@ -315,7 +315,7 @@
         function rSearch(input) {
             let url = input;
             if (!url.includes(".") || url.includes(" ")) {
-                url = searchE + encodeURIComponent(url);
+                url = window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(url, localStorage.getItem("graip_searchEngine") || "Google", window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : (searchE || "https://google.com/search?q=") + encodeURIComponent(url);
             } else {
                 if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     url = "https://" + url;

@@ -26,6 +26,15 @@
       return true; }
     catch (_) { status('Preferences could not be saved. Device storage may be full or unavailable.'); return false; }
   }
+  // M4-3: read-modify-write for list mutations so a stale tab does not wipe
+  // another tab's recent changes.
+  function update(key, fn) {
+    let latest = prefs;
+    try { latest = C.parse(root.localStorage.getItem('graip_workspace')); } catch (_) { /* keep cached */ }
+    const current = Array.isArray(latest[key]) ? latest[key] : [];
+    const value = fn(current);
+    return save(key, value);
+  }
   function el(tag,text,attrs={}) {
     const node = d.createElement(tag);
     if (text !== null && text !== undefined) node.textContent = text;
@@ -39,6 +48,8 @@
     const toast = typeof host().showToast === 'function' ? host().showToast : (typeof root.showToast === 'function' ? root.showToast : null);
     if (toast) toast('error', text, 'fas fa-exclamation-triangle'); else if (n) n.textContent = text;
   }
+  // M4-4: content-free action logging. Never log typed text, names or URLs.
+  const L = (m, d) => { if (root.GraipLog && root.GraipLog.action) root.GraipLog.action('workspace', m, d); };
   function dialog(title) {
     const box = el('dialog',null,{class:'ws-dialog','aria-label':title});
     box.append(el('h2',title));
@@ -61,6 +72,7 @@
       const value = n.type === 'checkbox' ? n.checked : n.type === 'range' ? Number(n.value) : n.value;
       n.setCustomValidity(C.valid(key,value) ? '' : 'Please enter a valid value.');
       if (!n.reportValidity() || !save(key,value)) return;
+      L('appearance set',{key});
       applyAppearance(); renderHome();
       if (key === 'collapsed') applySidebar();
       if (key === 'hideAway' && !value) uncover();
@@ -87,8 +99,15 @@
   function bookmarks() {
     const w=host(); if(w !== root) return w.GraipWorkspace.bookmarks();
     const box=dialog('Bookmarks');
-    const list=el('div'); box.append(list);
-    function draw() { list.replaceChildren(); if(!prefs.bookmarks.length) list.append(el('p','No bookmarks yet. Use the toolbar star to save a page.')); prefs.bookmarks.forEach((b,i) => { const row=el('div',null,{class:'ws-row'}); button(b.name,() => { box.close(); browse(b.url); },row); button('Remove '+b.name,() => { save('bookmarks',prefs.bookmarks.filter((_,j)=>i!==j)); draw(); },row); list.append(row); }); }
+    const list=el('div',null,{'data-log-private':'true'}); box.append(list);
+    function draw() { list.replaceChildren(); if(!prefs.bookmarks.length) list.append(el('p','No bookmarks yet. Add one with the form below or the toolbar star.')); prefs.bookmarks.forEach((b,i) => { const row=el('div',null,{class:'ws-row'}); const open=button(b.name,() => { box.close(); browse(b.url); },row); open.setAttribute('data-log-label','open bookmark'); const rm=button('Remove',() => { update('bookmarks',l=>l.filter((_,j)=>j!==i)); draw(); },row); rm.setAttribute('data-log-label','remove bookmark'); list.append(row); }); }
+    // m4-11: Add bookmark form so standalone /newtab.html can save without a visible star.
+    const bn=el('input',null,{type:'text',placeholder:'Name',maxlength:'160','aria-label':'Bookmark name'});
+    const bu=el('input',null,{type:'url',placeholder:'https://…',maxlength:'2048','aria-label':'Bookmark URL'});
+    const addRow=el('div',null,{class:'ws-row'}); addRow.append(bn,bu);
+    const addBtn=button('Add',()=>{ const b={name:bn.value.trim(),url:bu.value.trim()}; if(!C.valid('bookmarks',[b])){ bu.setCustomValidity('Enter an http or https URL and a name of at most 160 characters.'); bu.reportValidity(); return; } if(update('bookmarks',l=>[...l,b].slice(-50))){ L('bookmark add'); bn.value=''; bu.value=''; draw(); } },addRow);
+    addBtn.setAttribute('data-log-label','add bookmark');
+    box.append(addRow);
     draw();
   }
   function addBookmark() {
@@ -100,27 +119,29 @@
     button('Save',()=>{ const b={name:name.value.trim(),url:url.value.trim()}; if (!C.valid('bookmarks',[b])) { url.setCustomValidity('Enter an http or https URL and a name of at most 160 characters.'); url.reportValidity(); return; } if(save('bookmarks',[...prefs.bookmarks,b].slice(-50))) box.close(); },box);
     name.focus();
   }
-  function palette() {
+  function palette(via) {
     const box=dialog('Command palette');
+    L('palette open',{via:via||'button'});
     const query=field(box,'Search pages, settings, games or the web',input('search',''));
     const list=el('div',null,{role:'listbox','aria-label':'Commands'}); box.append(list);
     let index=0, results=[];
     const pages=['home?launch=1','games','apps','movies','vms','assistant','tools','minesweeper','daily-word'];
     function draw() {
       const q=query.value.toLowerCase().trim();
-      results=pages.map(p=>({name:p.split('?')[0],run:()=>openPage(p)}));
-      $$('.settings-section').forEach(n=>results.push({name:'Settings: '+n.textContent.trim(),run:()=>openSettings(n.dataset.target)}));
-      results.push({name:'Bookmarks',run:bookmarks});
-      (root.graipGames || []).forEach(g=>{ if(g && g.name && g.url) results.push({name:g.name,run:()=>play(g)}); });
+      results=pages.map(p=>({name:p.split('?')[0],hint:'open',run:()=>openPage(p)}));
+      $$('.settings-section').forEach(n=>results.push({name:'Settings: '+n.textContent.trim(),hint:'settings',run:()=>openSettings(n.dataset.target)}));
+      results.push({name:'Bookmarks',hint:'dialog',run:bookmarks});
+      (root.graipGames || []).forEach(g=>{ if(g && g.name && g.url) results.push({name:g.name,hint:'game',run:()=>play(g)}); });
       results=results.filter(r=>r.name.toLowerCase().includes(q)).slice(0,30);
       if(q) results.push({name:'Search the web for '+query.value,run:()=>browse(query.value)});
       index=0; paint();
     }
-    function paint() { list.replaceChildren(); results.forEach((r,i)=>{ const b=button(r.name,()=>{box.close();r.run();},list); b.setAttribute('role','option'); b.setAttribute('aria-selected',String(i===index)); b.id='ws-command-'+i; }); query.setAttribute('aria-activedescendant','ws-command-'+index); const active=list.children[index]; active && active.scrollIntoView({block:'nearest'}); }
+    function paint() { list.replaceChildren(); results.forEach((r,i)=>{ const b=button(r.name,()=>{box.close();r.run();},list); b.setAttribute('role','option'); b.setAttribute('aria-selected',String(i===index)); b.id='ws-command-'+i; if(r.hint){const hint=el('span',r.hint,{class:'ws-cmd-hint'});b.append(hint);} }); query.setAttribute('aria-activedescendant','ws-command-'+index); const active=list.children[index]; active && active.scrollIntoView({block:'nearest'}); }
     query.setAttribute('role','combobox'); query.setAttribute('aria-expanded','true'); list.id='ws-commands'; query.setAttribute('aria-controls',list.id);
     query.oninput=draw;
-    query.onkeydown=e=>{ if(e.key==='ArrowDown'||e.key==='ArrowUp'){ if(!results.length) return; e.preventDefault();index=(index+(e.key==='ArrowDown'?1:-1)+results.length)%results.length;paint();} else if(e.key==='Enter' && results[index]){e.preventDefault();box.close();results[index].run();} };
+    query.onkeydown=e=>{ if(e.key==='ArrowDown'||e.key==='ArrowUp'){ if(!results.length) return; e.preventDefault();index=(index+(e.key==='ArrowDown'?1:-1)+results.length)%results.length;paint();} else if(e.key==='Enter' && results[index]){e.preventDefault();L('palette run');box.close();results[index].run();} };
     draw(); query.focus();
+    box.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); box.close(); } });
   }
   let objectUrl, backgroundToken=0;
   function imageStore(mode,file) {
@@ -138,6 +159,11 @@
     if(prefs.look!=='Existing') { const light=prefs.look==='Light'||(prefs.look==='System' && root.matchMedia && root.matchMedia('(prefers-color-scheme: light)').matches); Object.entries({...C.palette(prefs.accent,light),...prefs.advanced}).forEach(([k,v])=>html.style.setProperty(k,v)); }
     html.classList.toggle('ws-glass',prefs.glass);
     html.style.setProperty('--ws-font',prefs.font ? '"'+prefs.font+'", sans-serif' : 'sfc, sans-serif');
+    // m4-6: mirror colors.js font rule so clearing the font in the shell
+    // does not leave the old font applied on sub-pages.
+    let wsFontStyle = $('#ws-page-font');
+    if (!wsFontStyle) { wsFontStyle = el('style',null,{id:'ws-page-font'}); d.head.append(wsFontStyle); }
+    wsFontStyle.textContent = prefs.font ? 'body,button,input,select,textarea,p,h1,h2,h3,a,span {font-family:"'+prefs.font+'",sans-serif}' : '';
     html.classList.toggle('ws-custom-font',!!prefs.font);
     let font=$('#ws-google-font');
     const bundled=['onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf','sfc'];
@@ -184,13 +210,13 @@
     g.append(el('p','Images never enter backups or share codes. Imported Image mode needs an image already stored on this device.'));
     const snow=setting(g,'snow','Falling snow');snow.id='ws-snow-control';g.append(el('p','Snow is disabled by your system or graip reduced-motion preference.',{id:'ws-snow-note'}));setting(g,'density','Snow density');
     setting(g,'font','Google Fonts family name');
-    const fonts=el('div',null,{class:'ws-fonts'});g.append(fonts);['sfc','onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf'].forEach(f=>button(f,()=>{save('font',f);applyAppearance();},fonts));
+    const fonts=el('div',null,{class:'ws-fonts'});g.append(fonts);['sfc','onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf'].forEach(f=>button(f,()=>{if(save('font',f)){L('font set',{font:f});applyAppearance();}},fonts));
     g.append(el('p','Reduced Motion remains in General. Existing themes, colors and bundled fonts are unchanged. Select Existing palette mode to return to the theme selector.'));
     g=group('Appearance presets');
-    button('Save current look',()=>{const box=dialog('Save current look');const name=field(box,'Preset name',input('text','My look'));button('Save',()=>{if(!name.value.trim())return;save('presets',[...prefs.presets,{name:name.value.trim().slice(0,60),look:currentLook()}].slice(-12));box.close();renderPresets();},box);},g);
+    button('Save current look',()=>{const box=dialog('Save current look');const name=field(box,'Preset name',input('text','My look'));button('Save',()=>{if(!name.value.trim())return;if(save('presets',[...prefs.presets,{name:name.value.trim().slice(0,60),look:currentLook()}].slice(-12))){L('preset save');box.close();renderPresets();}},box);},g);
     const presets=el('div',null,{id:'ws-presets'});g.append(presets);renderPresets();
-    button('Copy share code',async()=>{try{await root.navigator.clipboard.writeText(C.encode(currentLook()));status('Appearance code copied.');}catch(_){const box=dialog('Appearance share code');const code=el('textarea',C.encode(currentLook()),{'aria-label':'Share code'});box.append(code);code.select();}},g);
-    button('Import code',()=>{const box=dialog('Import appearance code');const code=field(box,'Appearance code',el('textarea'));const message=el('p','',{role:'status'});box.append(message);button('Import',()=>{try{const look=C.decode(code.value);Object.entries(look).forEach(([k,v])=>save(k,v));applyAppearance();box.close();}catch(_){message.textContent='Invalid appearance code. No settings changed.';}},box);},g);
+    button('Copy share code',async()=>{try{await root.navigator.clipboard.writeText(C.encode(currentLook()));status('Appearance code copied.');L('appearance export');}catch(_){const box=dialog('Appearance share code');const code=el('textarea',C.encode(currentLook()),{'aria-label':'Share code'});box.append(code);code.select();L('appearance export');}},g);
+    button('Import code',()=>{const box=dialog('Import appearance code');const code=field(box,'Appearance code',el('textarea'));const message=el('p','',{role:'status'});box.append(message);button('Import',()=>{try{const look=C.decode(code.value);Object.entries(look).forEach(([k,v])=>save(k,v));applyAppearance();L('appearance import');box.close();}catch(_){message.textContent='Invalid appearance code. No settings changed.';L('appearance import failed');}},box);},g);
     g=group('Home and new tab');[['shortcuts','Show shortcuts'],['clock','Show clock'],['todo','Show to-do list'],['notes','Show notes'],['pill','Top-center clock pill']].forEach(([k,l])=>setting(g,k,l));g.append(el('p','Drag widgets by their headers; resize from their lower-right corners. Focus a widget and use arrows to move; Shift+arrows resizes it.'));
     g=group('Search and disguise');const template=setting(g,'searchTemplate','Custom search URL template (%s)');const preview=el('p','',{id:'ws-search-preview'});g.append(preview); const updatePreview=()=>{let engine='Google';try{engine=root.localStorage.getItem('graip_searchEngine')||'Google';}catch(_){/* storage blocked: preview still works */}preview.textContent='Preview: '+C.search('hello world',engine,template.value);};template.addEventListener('input',updatePreview);d.addEventListener('searchEngineUpdated',updatePreview);updatePreview();
     button('Use Custom tab disguise',()=>{try{root.localStorage.setItem('graip_cloakProfile','Custom');root.localStorage.setItem('decoy','Custom');root.GraipCloak && root.GraipCloak.applyCloak('Custom');status('Custom disguise selected.');}catch(_){status('Storage unavailable.');}},g);
@@ -207,15 +233,21 @@
     });
     const search=input('search','');search.placeholder='Search settings';search.setAttribute('aria-label','Search settings');sidebar.prepend(search);
     search.oninput=()=>{const q=search.value.toLowerCase().trim(); $$('.settings-page').forEach(page=>{if(q){page.classList.add('ws-searching');page.hidden=!page.textContent.toLowerCase().includes(q);page.querySelectorAll('.ws-setting-group,.ws-search-item').forEach(item=>item.hidden=!item.textContent.toLowerCase().includes(q));page.querySelectorAll('.ws-field').forEach(item=>item.hidden=!item.textContent.toLowerCase().includes(q));}else{page.classList.remove('ws-searching');page.hidden=false;page.querySelectorAll('.ws-setting-group,.ws-search-item,.ws-field').forEach(item=>item.hidden=false);}}); $$('.settings-section').forEach(n=>{const p=$('#settings-'+n.dataset.target);n.hidden=!!q&&p&&!p.textContent.toLowerCase().includes(q);});};
-    function renderPresets(){presets.replaceChildren();prefs.presets.forEach((p,i)=>{const row=el('div',null,{class:'ws-row'});button('Apply '+p.name,()=>{Object.entries(p.look).forEach(([k,v])=>save(k,v));applyAppearance();},row);button('Delete '+p.name,()=>{save('presets',prefs.presets.filter((_,j)=>j!==i));renderPresets();},row);presets.append(row);});}
+    function renderPresets(){presets.replaceChildren();prefs.presets.forEach((p,i)=>{const row=el('div',null,{class:'ws-row'});button('Apply '+p.name,()=>{Object.entries(p.look).forEach(([k,v])=>save(k,v));applyAppearance();L('preset apply',{i});},row);const delP=button('Delete '+p.name,()=>{if(update('presets',l=>l.filter((_,j)=>j!==i))){L('preset delete',{i});renderPresets();}},row);delP.setAttribute('data-log-label','delete preset');presets.append(row);});}
   }
   let navEntries=[];
-  function applySidebar(){const nav=$('body > nav');if(!nav)return;nav.classList.add('ws-sidebar');nav.classList.toggle('ws-rail',prefs.collapsed);const ul=nav.querySelector('ul');const indices=[...prefs.order.filter(i=>i<navEntries.length),...navEntries.map((_,i)=>i).filter(i=>!prefs.order.includes(i))];indices.forEach(i=>{if(navEntries[i])ul.append(navEntries[i]);});const toggle=$('#ws-collapse');if(toggle){toggle.textContent=prefs.collapsed?'»':'«';toggle.setAttribute('aria-expanded',String(!prefs.collapsed));}}
+  function applySidebar(){const nav=$('body > nav');if(!nav)return;nav.classList.add('ws-sidebar');nav.classList.toggle('ws-rail',prefs.collapsed);const ul=nav.querySelector('ul');const indices=[...prefs.order.filter(i=>i<navEntries.length),...navEntries.map((_,i)=>i).filter(i=>!prefs.order.includes(i))];indices.forEach(i=>{if(navEntries[i])ul.append(navEntries[i]);});const toggle=$('#ws-collapse');if(toggle){toggle.textContent=prefs.collapsed?'»':'«';toggle.setAttribute('aria-expanded',String(!prefs.collapsed));if(toggle.dataset.collapseLogged!==String(prefs.collapsed)){toggle.dataset.collapseLogged=String(prefs.collapsed);L('sidebar collapse',{collapsed:prefs.collapsed});}}}
   function setupSidebar(){const nav=$('body > nav');if(!nav)return;navEntries=[...nav.querySelectorAll('li')].filter(n=>n.querySelector('a'));navEntries.forEach(li=>{const a=li.querySelector('a');const label=a.getAttribute('aria-label')||a.title||a.dataset.page||'';a.title=label;a.setAttribute('aria-label',label);a.append(el('span',label,{class:'ws-nav-label'}));});nav.querySelectorAll('.divider').forEach(n=>n.remove());const b=button('«',()=>{save('collapsed',!prefs.collapsed);applySidebar();});b.id='ws-collapse';b.title='Toggle sidebar';b.setAttribute('aria-label','Toggle sidebar');nav.prepend(b);applySidebar();}
   function renderOrder(){const list=$('#ws-order');if(!list)return;list.replaceChildren(el('h3','Sidebar order'));const order=[...prefs.order.filter(i=>i<navEntries.length),...navEntries.map((_,i)=>i).filter(i=>!prefs.order.includes(i))];order.filter(id=>navEntries[id]).forEach((id,i)=>{const row=el('div',null,{class:'ws-row'});row.append(el('span',navEntries[id].textContent));[-1,1].forEach(delta=>{const b=button(delta<0?'Move up':'Move down',()=>{const next=[...order];[next[i],next[i+delta]]=[next[i+delta],next[i]];save('order',next);applySidebar();renderOrder();},row);b.setAttribute('aria-label',(delta<0?'Move up ':'Move down ')+navEntries[id].textContent);b.disabled=i+delta<0||i+delta>=order.length;});list.append(row);});const reset=button('Reset order',()=>{save('order',[]);applySidebar();renderOrder();},list);reset.disabled=!prefs.order.length;list.append(el('p','Move controls are disabled at the ends. Reset is available after changing the order.'));}
   function rememberGame(g){const url='/pages/play.html?launch='+encodeURIComponent(g.url)+'&graipOverlay=1';save('recents',[{name:g.name,url},...prefs.recents.filter(r=>r.url!==url)].slice(0,12));renderGames();}
-  function play(g){rememberGame(g);openPage('play.html?launch='+encodeURIComponent(g.url)+'&graipOverlay=1');}
-  function renderGames(){const row=$('#ws-games');if(!row)return;const standalone=host()===root;const recent=prefs.recents.slice(0,4);const suggested=((host().graipGames||[]).length?host().graipGames:(root.graipGames||[])).filter(g=>g&&g.name&&g.url).map(g=>({g,n:Math.random()})).sort((a,b)=>a.n-b.n).slice(0,4).map(x=>x.g);const useRecent=recent.length>0;const games=useRecent?recent:suggested;row.replaceChildren();if(games.length){row.append(el('h3',useRecent?'Keep playing':'Games to try'));games.forEach(g=>button(g.name,()=>useRecent?openPage(g.url.replace('/pages/','')):play(g),row));}if(!standalone)button('All games',()=>openPage('games'),row);}
+  function play(g){
+    rememberGame(g);
+    // m4-9: pinned first-party games (minesweeper, daily-word) open directly
+    // instead of through the play.html overlay wrapper.
+    if (/^\/pages\/[a-z-]+\.html$/.test(g.url || '')) { openPage(g.url.replace(/^\/pages\//, '').replace(/\.html$/, '')); return; }
+    openPage('play.html?launch='+encodeURIComponent(g.url)+'&graipOverlay=1');
+  }
+  function renderGames(){const row=$('#ws-games');if(!row)return;const standalone=host()===root;const recent=prefs.recents.slice(0,4);const suggested=((host().graipGames||[]).length?host().graipGames:(root.graipGames||[])).filter(g=>g&&g.name&&g.url).map(g=>({g,n:Math.random()})).sort((a,b)=>a.n-b.n).slice(0,4).map(x=>x.g);const useRecent=recent.length>0;const games=useRecent?recent:suggested;row.replaceChildren();if(games.length){row.append(el('h3',useRecent?'Keep playing':'Games to try'));games.forEach(g=>{ const direct=/^\/pages\/[a-z-]+\.html$/.test(g.url||''); button(g.name,()=>useRecent&&!direct?openPage(g.url.replace('/pages/','')):play(g),row); });}if(!standalone)button('All games',()=>openPage('games'),row);}
   function renderHome(){const home=$('#homeContent');if(!home)return;
     // Keep the original hero centered in its own viewport-height flow region.
     // Workspace widgets follow it rather than changing the hero's anchor.
@@ -224,11 +256,11 @@
 let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(area);}area.replaceChildren();const shortcuts=el('div',null,{class:'ws-home-shortcuts'});if(prefs.shortcuts){button('Bookmarks',bookmarks,shortcuts);if(host()!==root){button('Games',()=>openPage('games'),shortcuts);button('Apps',()=>openPage('apps'),shortcuts);}area.append(shortcuts);}const widgets=el('div',null,{class:'ws-widgets'});area.append(widgets);
     ['clock','todo','notes'].forEach(key=>{if(!prefs[key])return;const widget=el('section',null,{class:'ws-widget',tabindex:'0','aria-label':key+' widget. Arrow keys move; Shift arrows resize.'});const header=el('h3',key==='todo'?'To-do list':key[0].toUpperCase()+key.slice(1));widget.append(header);const state=prefs.widgets[key]||{};widget.style.width=(state.w||240)+'px';widget.style.height=(state.h||190)+'px';widget.style.transform='translate('+(state.x||0)+'px,'+(state.y||0)+'px)';
       const persist=(e)=>{if(e && e.target && e.target.closest('h3, input, textarea, button'))return;const old=prefs.widgets[key]||{};save('widgets',{...prefs.widgets,[key]:{...old,w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
-      let drag;header.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();const old=prefs.widgets[key]||{};drag={x:e.clientX,y:e.clientY,ox:old.x||0,oy:old.y||0};header.setPointerCapture(e.pointerId);};header.onpointermove=e=>{if(!drag)return;const x=Math.max(0,Math.min(1500,drag.ox+e.clientX-drag.x)),y=Math.max(0,Math.min(1500,drag.oy+e.clientY-drag.y));widget.style.transform='translate('+x+'px,'+y+'px)';widget.dataset.x=x;widget.dataset.y=y;};header.onpointerup=()=>{if(!drag)return;const original=drag;drag=null;save('widgets',{...prefs.widgets,[key]:{...(prefs.widgets[key]||{}),x:widget.dataset.x===undefined?original.ox:Number(widget.dataset.x),y:widget.dataset.y===undefined?original.oy:Number(widget.dataset.y),w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
-      widget.onkeydown=e=>{if(e.target!==widget||!e.key.startsWith('Arrow'))return;e.preventDefault();const old=prefs.widgets[key]||{},n={x:old.x||0,y:old.y||0,w:widget.offsetWidth,h:widget.offsetHeight};const prop=e.shiftKey?(e.key==='ArrowLeft'||e.key==='ArrowRight'?'w':'h'):(e.key==='ArrowLeft'||e.key==='ArrowRight'?'x':'y');n[prop]=Math.max(e.shiftKey?150:0,Math.min(1500,n[prop]+(['ArrowLeft','ArrowUp'].includes(e.key)?-10:10)));save('widgets',{...prefs.widgets,[key]:n});widget.style.width=n.w+'px';widget.style.height=n.h+'px';widget.style.transform='translate('+n.x+'px,'+n.y+'px)';};widget.addEventListener('pointerup',persist);
+      let drag;header.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();const old=prefs.widgets[key]||{};drag={x:e.clientX,y:e.clientY,ox:old.x||0,oy:old.y||0};header.setPointerCapture(e.pointerId);};header.onpointermove=e=>{if(!drag)return;const x=Math.max(0,Math.min(1500,drag.ox+e.clientX-drag.x)),y=Math.max(0,Math.min(1500,drag.oy+e.clientY-drag.y));widget.style.transform='translate('+x+'px,'+y+'px)';widget.dataset.x=x;widget.dataset.y=y;};header.onpointerup=()=>{if(!drag)return;const original=drag;drag=null;const moved=widget.dataset.x!==undefined||widget.dataset.y!==undefined;if(moved)L('widget move',{key});save('widgets',{...prefs.widgets,[key]:{...(prefs.widgets[key]||{}),x:widget.dataset.x===undefined?original.ox:Number(widget.dataset.x),y:widget.dataset.y===undefined?original.oy:Number(widget.dataset.y),w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
+      widget.onkeydown=e=>{if(e.target!==widget||!e.key.startsWith('Arrow'))return;e.preventDefault();L(e.shiftKey?'widget resize':'widget move',{key});const old=prefs.widgets[key]||{},n={x:old.x||0,y:old.y||0,w:widget.offsetWidth,h:widget.offsetHeight};const prop=e.shiftKey?(e.key==='ArrowLeft'||e.key==='ArrowRight'?'w':'h'):(e.key==='ArrowLeft'||e.key==='ArrowRight'?'x':'y');n[prop]=Math.max(e.shiftKey?150:0,Math.min(1500,n[prop]+(['ArrowLeft','ArrowUp'].includes(e.key)?-10:10)));save('widgets',{...prefs.widgets,[key]:n});widget.style.width=n.w+'px';widget.style.height=n.h+'px';widget.style.transform='translate('+n.x+'px,'+n.y+'px)';};widget.addEventListener('pointerup',persist);
       if(key==='clock'){widget.append(el('time','',{class:'ws-clock'}));}
-      if(key==='notes'){const note=el('textarea',prefs.note,{'aria-label':'Notes','maxlength':'8000',placeholder:'A little space to think…'});note.oninput=()=>save('note',note.value);widget.append(note);}
-      if(key==='todo'){const form=el('form');const add=input('text','');add.placeholder='Add a task';add.setAttribute('aria-label','New task');form.append(add);const b=el('button','Add',{type:'submit'});form.append(b);form.onsubmit=e=>{e.preventDefault();if(add.value.trim()&&save('todos',[...prefs.todos,{text:add.value.trim(),done:false}]))renderHome();};widget.append(form);prefs.todos.forEach((t,i)=>{const row=el('div',null,{class:'ws-row'}),check=input('checkbox','');check.checked=t.done;check.setAttribute('aria-label',t.text);check.onchange=()=>save('todos',prefs.todos.map((v,j)=>i===j?{...v,done:check.checked}:v));row.append(check,el('span',t.text));button('Delete',()=>{save('todos',prefs.todos.filter((_,j)=>j!==i));renderHome();},row).setAttribute('aria-label','Delete '+t.text);widget.append(row);});}widgets.append(widget);
+      if(key==='notes'){const note=el('textarea',prefs.note,{'aria-label':'Notes','maxlength':'8000',placeholder:'A little space to think…','data-log-private':'true'});note.oninput=()=>save('note',note.value);widget.append(note);}
+      if(key==='todo'){const form=el('form',null,{'data-log-private':'true'});const add=input('text','');add.placeholder='Add a task';add.setAttribute('aria-label','New task');form.append(add);const b=el('button','Add',{type:'submit'});b.setAttribute('data-log-label','add task');form.append(b);form.onsubmit=e=>{e.preventDefault();if(add.value.trim()&&update('todos',l=>[...l,{text:add.value.trim(),done:false}]))renderHome();};widget.append(form);prefs.todos.forEach((t,i)=>{const row=el('div',null,{class:'ws-row'}),check=input('checkbox','');check.checked=t.done;check.onchange=()=>{L('task toggle',{i});update('todos',l=>l.map((v,j)=>i===j?{...v,done:check.checked}:v));};row.append(check,el('span',t.text));const del=button('Delete',()=>{L('task delete',{i});update('todos',l=>l.filter((_,j)=>j!==i));renderHome();},row);del.setAttribute('data-log-label','delete task');widget.append(row);});}widgets.append(widget);
     });const games=el('div',null,{id:'ws-games'});area.append(games);renderGames();tick();}
   let dockOpen=false;
   function renderPill(){let pill=$('#ws-pill');if(pill)pill.remove();if(!prefs.pill&&!dockOpen)return;pill=el('div',null,{id:'ws-pill'});button('',()=>{dockOpen=!dockOpen;renderPill();tick();},pill).classList.add('ws-clock');if(dockOpen){button('Apps',()=>openPage('apps'),pill);button('Games',()=>openPage('games'),pill);prefs.bookmarks.slice(0,8).forEach(b=>button(b.name,()=>browse(b.url),pill));}d.body.append(pill);tick();}
@@ -238,7 +270,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
   let cover;
   function uncover(){if(cover){cover.remove();cover=null;}}
   function coverAway(){if(!prefs.hideAway||cover||!shell())return;cover=el('div',null,{id:'ws-away','aria-label':'Disguise cover'});const chosen=root.GraipCloak && root.GraipCloak.profile(root.GraipCloak.profileName());const html=chosen && root.GraipCloak.decoyMarkup ? root.GraipCloak.decoyMarkup(chosen.page) : null;if(html){const frame=el('iframe',null,{title:'Disguise page',sandbox:''});frame.srcdoc=html;cover.append(frame);}else cover.append(el('h1',prefs.disguiseTitle),el('p','Your document is ready.'));d.body.append(cover);}
-  function tour(){const box=dialog('Welcome to graip');let step=0;const content=el('div'),dots=el('p',null,{'aria-label':'Tour progress'});box.append(content,dots);const skip=button('Skip',finish,box),next=button('Next',()=>{if(step===3)finish();else{step++;draw();}},box);box.addEventListener('cancel',()=>save('tourDone',true));box.addEventListener('close',()=>save('tourDone',true));function finish(){save('tourDone',true);box.close();}function draw(){const steps=[['Browse your way','Search from Home or the address bar. Ctrl+K finds pages, games and settings.'],['Find a game','Open Games to explore the library. Your recently played games appear on Home.'],['Make it yours','Open Settings → Workspace for themes, fonts, widgets and navigation.'],['Know your panic key','Configure and test your panic key in Settings → Cloaking before relying on it.']];content.replaceChildren(el('h3',steps[step][0]),el('p',steps[step][1]));dots.textContent=[0,1,2,3].map(i=>i===step?'●':'○').join(' ');dots.setAttribute('aria-label','Step '+(step+1)+' of 4');next.textContent=step===3?'Finish':'Next';}draw();skip.focus();}
+  function tour(){const box=dialog('Welcome to graip');let step=0;L('tour start');const content=el('div'),dots=el('p',null,{'aria-label':'Tour progress'});box.append(content,dots);const skip=button('Skip',finish,box),next=button('Next',()=>{if(step===3)finish();else{step++;draw();}},box);box.addEventListener('cancel',()=>save('tourDone',true));box.addEventListener('close',()=>save('tourDone',true));function finish(){save('tourDone',true);L('tour done');box.close();}function draw(){L('tour step',{n:step+1});const steps=[['Browse your way','Search from Home or the address bar. Ctrl+K finds pages, games and settings.'],['Find a game','Open Games to explore the library. Your recently played games appear on Home.'],['Make it yours','Open Settings → Workspace for themes, fonts, widgets and navigation.'],['Know your panic key','Configure and test your panic key in Settings → Cloaking before relying on it.']];content.replaceChildren(el('h3',steps[step][0]),el('p',steps[step][1]));dots.textContent=[0,1,2,3].map(i=>i===step?'●':'○').join(' ');dots.setAttribute('aria-label','Step '+(step+1)+' of 4');next.textContent=step===3?'Finish':'Next';}draw();skip.focus();}
   function syncHomeVisibility(){
     const home=$('#homeContent');if(!home||!shell())return;
     const obscured=!!$('.settings-shown') || !!$('.browser-container[style*="pointer-events: all"]');
@@ -259,7 +291,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
     }
     return catalogPromise;
   }
-  function init(){if(!$('#homeContent'))return;setupSidebar();renderSettings();renderHome();applyAppearance();loadSuggestions();const h=host();if(h!==root){try{h.document.addEventListener('graipGamesReady',renderGames);root.addEventListener('pagehide',()=>h.document.removeEventListener('graipGamesReady',renderGames),{once:true});}catch(_){}}if(shell()){const tools=$('.browser-buttons .hcontainer');if(tools){const star=button('☆',addBookmark,tools);star.title='Add bookmark';star.setAttribute('aria-label','Add bookmark');const split=button('◫',()=>root.GraipTabs && root.GraipTabs.toggleSplit(),tools);split.title='Toggle split view';split.setAttribute('aria-label','Toggle split view');button('⌘',palette,tools).setAttribute('aria-label','Command palette');}d.addEventListener('keydown',e=>{const typing=e.target && (e.target.closest('input,textarea,select,[contenteditable="true"]'));if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){if($('dialog.ws-dialog[open]'))return;e.preventDefault();palette();}if((e.ctrlKey||e.metaKey)&&e.key==='.'){e.preventDefault();dockOpen=!dockOpen;renderPill();}if(e.key==='/'&&!typing&&!$('dialog[open]')&&!e.defaultPrevented){const n=$('.games-wrapper.settings-shown #games-search')||($('#homeContent').style.display!=='none'?$('#homesearch'):null);if(n){e.preventDefault();n.focus();}}});d.addEventListener('visibilitychange',()=>d.hidden?coverAway():uncover());d.addEventListener('graipGamesReady',renderGames);
+  function init(){if(!$('#homeContent'))return;setupSidebar();renderSettings();renderHome();applyAppearance();loadSuggestions();const h=host();if(h!==root){try{h.document.addEventListener('graipGamesReady',renderGames);root.addEventListener('pagehide',()=>h.document.removeEventListener('graipGamesReady',renderGames),{once:true});}catch(_){}}if(shell()){const tools=$('.browser-buttons .hcontainer');if(tools){const star=button('☆',addBookmark,tools);star.title='Add bookmark';star.setAttribute('aria-label','Add bookmark');const split=button('◫',()=>root.GraipTabs && root.GraipTabs.toggleSplit(),tools);split.title='Toggle split view';split.setAttribute('aria-label','Toggle split view');button('⌘',palette,tools).setAttribute('aria-label','Command palette');}d.addEventListener('keydown',e=>{const typing=e.target && (e.target.closest('input,textarea,select,[contenteditable="true"]'));if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){if($('dialog.ws-dialog[open]'))return;e.preventDefault();palette('keyboard');}if((e.ctrlKey||e.metaKey)&&e.key==='.'){e.preventDefault();dockOpen=!dockOpen;renderPill();}if(e.key==='/'&&!typing&&!$('dialog[open]')&&!e.defaultPrevented){const n=$('.games-wrapper.settings-shown #games-search')||($('#homeContent').style.display!=='none'?$('#homesearch'):null);if(n){e.preventDefault();n.focus();}}});d.addEventListener('visibilitychange',()=>d.hidden?coverAway():uncover());d.addEventListener('graipGamesReady',renderGames);
       if(root.MutationObserver){
         const observer=new root.MutationObserver(syncHomeVisibility);
         // Only watch the containers whose class/style changes affect Home visibility.
