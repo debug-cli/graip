@@ -39,7 +39,6 @@
    * fake tab is not just a title: it looks like the site the tab claims to be.
    */
   const PROFILES = {
-    Custom: { title: "Document", icon: "https://docs.google.com/favicon.ico", page: "document" },
     None: {
       title: "graip",
       icon: "/assets/img/fav.png?v=12",
@@ -85,6 +84,7 @@
       icon: "https://www.desmos.com/favicon.ico",
       page: "document",
     },
+    Custom: { title: "Document", icon: "https://docs.google.com/favicon.ico", page: "document" },
   };
 
   /**
@@ -634,7 +634,15 @@ ${extraCss || ""}
     if (global.document && !autoGesture) {
       if (!autoPending) {
         autoPending = true;
-        global.document.addEventListener("click", () => { autoGesture = true; autoPending = false; autoAboutBlank(); }, { once: true });
+        const gesture = () => { autoGesture = true; autoPending = false; autoAboutBlank(); };
+        // A click inside #contentFrame or a viewframe never reaches the shell
+        // document, so any first pointer or key gesture counts.
+        [global.document, global].forEach((target) => {
+          if (!target || !target.addEventListener) return;
+          ["click", "pointerdown", "keydown"].forEach((type) => {
+            try { target.addEventListener(type, gesture, { once: true, capture: true }); } catch (_) { /* odd embeddings */ }
+          });
+        });
       }
       return false;
     }

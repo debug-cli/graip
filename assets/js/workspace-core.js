@@ -14,7 +14,7 @@
     if (!(key in defaults)) return false;
     if (typeof defaults[key] === 'boolean') return typeof x === 'boolean';
     if (['accent','backgroundColor'].includes(key)) return color(x);
-    if (key === 'theme') return ['default','void','ocean','forest','ember','dunes','lavendar','midnight','coral','golden','lime','magenta','neon','royal blue','sea','violet'].includes(x);
+    if (key === 'theme') return typeof x === 'string' && /^[a-z][a-z ]{0,30}$/.test(x);
     if (key === 'look') return ['Existing','Dark','Light','System'].includes(x);
     if (key === 'background') return ['None','Color','Image'].includes(x);
     if (key === 'sleep') return ['Off','Auto','On'].includes(x);
@@ -28,7 +28,7 @@
     if (key === 'advanced') return plain(x) && Object.entries(x).every(([k,v]) => variables.includes(k) && color(v));
     if (key === 'widgets') return plain(x) && Object.entries(x).every(([k,v]) => ['clock','todo','notes'].includes(k) && plain(v) && Object.keys(v).every(p => ['x','y','w','h'].includes(p)) && Object.values(v).every(n => Number.isFinite(n) && n >= 0 && n <= 2000));
     if (!Array.isArray(x) || x.length > (key === 'todos' ? 100 : 50)) return false;
-    if (key === 'order') return new Set(x).size === x.length && x.every(n => Number.isInteger(n) && n >= 0 && n < 8);
+    if (key === 'order') return new Set(x).size === x.length && x.every(n => Number.isInteger(n) && n >= 0 && n < 50);
     if (key === 'todos') return x.every(t => plain(t) && Object.keys(t).every(k => ['text','done'].includes(k)) && text(t.text,300) && typeof t.done === 'boolean');
     if (key === 'bookmarks' || key === 'recents') return x.every(t => plain(t) && Object.keys(t).every(k => ['name','url'].includes(k)) && text(t.name,160) && (url(t.url) || (key === 'recents' && /^\/pages\/play\.html\?launch=/.test(t.url) && text(t.url,2048))));
     if (key === 'presets') return x.length <= 12 && x.every(p => plain(p) && text(p.name,60) && validLook(p.look));
@@ -37,7 +37,8 @@
   function plain(x) { return x !== null && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every(k => !['__proto__','constructor','prototype'].includes(k)); }
   function validLook(x) { return plain(x) && Object.entries(x).every(([k,v]) => lookKeys.includes(k) && valid(k,v)); }
   function validate(x) { return plain(x) && Object.entries(x).every(([k,v]) => valid(k,v)); }
-  function parse(raw) { try { const x = JSON.parse(raw); return validate(x) ? Object.assign({},defaults,x) : Object.assign({},defaults); } catch (_) { return Object.assign({},defaults); } }
+  const clone = (x) => (typeof structuredClone === 'function' ? structuredClone(x) : JSON.parse(JSON.stringify(x)));
+  function parse(raw) { try { const x = JSON.parse(raw); return validate(x) ? Object.assign(clone(defaults),x) : clone(defaults); } catch (_) { return clone(defaults); } }
   function palette(accent, light) {
     if (!color(accent)) throw Error('Invalid accent');
     const mix = (a,b,t) => '#'+[1,3,5].map(i => Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('');

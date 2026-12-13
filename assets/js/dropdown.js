@@ -44,7 +44,12 @@ const decoyProfiles =
 
 const decoyPresets = {};
 for (const [name, preset] of Object.entries(decoyProfiles)) {
-  decoyPresets[name] = { title: preset.title, icon: preset.icon };
+  // The Custom profile's preview shows the user's saved title, not the
+  // static default, so the dropdown never lies about the current disguise.
+  const title = name === "Custom"
+    ? (localStorage.getItem("graip_cloakTitle") || preset.title)
+    : preset.title;
+  decoyPresets[name] = { title, icon: preset.icon };
 }
 
 

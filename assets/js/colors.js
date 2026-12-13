@@ -25,6 +25,14 @@
             let style = document.getElementById('ws-page-font');
             if (!style) { style = document.createElement('style'); style.id = 'ws-page-font'; document.head.appendChild(style); }
             style.textContent = prefs.font ? 'body,button,input,select,textarea,p,h1,h2,h3,a,span {font-family:"'+prefs.font+'",sans-serif}' : '';
+            // Mirror the shell's font-link behavior so non-bundled fonts load
+            // on sub-pages too, instead of silently falling back.
+            const bundled = ['onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf','sfc'];
+            let font = document.getElementById('ws-google-font');
+            if (prefs.font && !bundled.includes(prefs.font.toLowerCase())) {
+                if (!font) { font = document.createElement('link'); font.id = 'ws-google-font'; font.rel = 'stylesheet'; document.head.appendChild(font); }
+                font.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(prefs.font) + '&display=swap';
+            } else if (font) { font.remove(); }
         }
         document.documentElement.classList.toggle('graip-reduced-motion', (() => {
             try { return global.localStorage.getItem('graip_reduceMotion') === 'yes'; } catch (_) { return false; }

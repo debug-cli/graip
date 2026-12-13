@@ -27,12 +27,12 @@ test('URL scrubbing still drops destination URLs and rejects unknown settings se
 });
 test('scrubbed URL reaches the named shell section rather than redirecting to start',()=>{
   const html=read('index.html');
-  const begin=html.indexOf('            const params = new URLSearchParams(window.location.search)',html.indexOf('// one-shot flag set by the settings importer'));
+  const begin=html.indexOf('            const params = window.graipBootParams',html.indexOf('// one-shot flag set by the settings importer'));
   const end=html.indexOf('\n        })',begin);
   for(const [query,section] of [['?settings=1',undefined],['?launch=1&settings=cloaking','cloaking'],['?settings=workspace','workspace'],['?settings=1&section=proxy','proxy']]){
     let opened=0,selected;
     const href=scrub(query);
-    const context={URLSearchParams,window:{location:{search:href.slice(href.indexOf('?')),href}},toggleSettings:()=>opened++,switchSettingsPage:s=>{selected=s;},navTo:()=>assert.fail('unexpected page navigation')};
+    const context={URLSearchParams,window:{location:{search:href.slice(href.indexOf('?')),href},graipBootParams:new URLSearchParams(href.slice(href.indexOf('?')))},toggleSettings:()=>opened++,switchSettingsPage:s=>{selected=s;},navTo:()=>assert.fail('unexpected page navigation')};
     vm.runInNewContext(html.slice(begin,end),context);
     assert.equal(opened,1);assert.equal(selected,section);assert.equal(context.window.location.href,href);
   }
@@ -81,11 +81,13 @@ test('all workspace dialogs share explicit viewport centering and mobile bounds'
   assert.ok(css.includes('.ws-dialog button,.ws-button,.ws-widget button { min-height:40px; }'));
 });
 test('hero and online count stay in flow; search uses flex and shrinking input',()=>{
-  assert.match(css,/#ws-hero \{[^}]*min-height:100svh[^}]*justify-content:center/);
-  assert.match(css,/#ws-hero \.online-users \{[^}]*position:static; transform:none/);
+  assert.match(css,/#homeContent:has\(#ws-home\) \{[^}]*min-height:100dvh[^}]*justify-content:center/);
+  assert.match(css,/#homeContent:has\(#ws-home\) \.online-users \{[^}]*position:static; transform:none/);
   assert.match(css,/#newtab-search \{[^}]*display:flex/);
   assert.match(css,/#newtab-search input \{[^}]*min-width:0/);
-  assert.match(css,/#newtab-search button \{[^}]*position:static/);
+  assert.match(css,/#newtab-search \{[^}]*display:flex/);
+  assert.match(css,/#newtab-search input \{[^}]*height:46px/);
+  assert.ok(read('newtab.html').includes('class="ws-button" type="submit"'));
   assert.match(css,/\.toast-container \{[^}]*transform:none/);
   assert.ok(css.includes('width:calc(100% - 32px); margin:0 auto 90px;'));
 });

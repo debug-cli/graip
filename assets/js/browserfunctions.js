@@ -1063,6 +1063,10 @@ function installOmniboxInput() {
     const value = input.value.trim();
     if (!value) return;
 
+    // Pages with their own rSearch handler keep their new-tab behaviour; the
+    // shell's capture is only needed for the bang/search path they lack.
+    if (typeof window.rSearch === "function" && document.querySelector(".settings-container") === null && !value.startsWith("!")) return;
+
     event.stopImmediatePropagation();
     event.preventDefault();
     const target = resolveOmniboxInput(value);
@@ -1255,6 +1259,7 @@ window.addEventListener("pagehide", () => {
   global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), refresh, exitSplit:()=>{split=false;refresh();}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();} };
   global.addEventListener('keydown',e=>{
     if (!(e.ctrlKey||e.metaKey) || !/^[1-9]$/.test(e.key)) return;
+    if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
     const tab = e.key==='9' ? bTabs[bTabs.length-1] : bTabs[Number(e.key)-1];
     if(tab){e.preventDefault();switchTab(tab.id);}
   });
