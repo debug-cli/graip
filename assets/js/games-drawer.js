@@ -22,6 +22,34 @@
     }
   }
 
+  function logDrawerState(logger, open) {
+    if (logger && typeof logger.action === "function") logger.action("games", `games drawer ${open ? "open" : "close"}`);
+  }
+
+  function logGameLaunch(logger, game) {
+    if (!logger || typeof logger.action !== "function") return;
+    const rawId = game && typeof game.id === "string" ? game.id : "";
+    const safeId = rawId && !/^https?:/i.test(rawId) && !/[/?#]/.test(rawId) ? rawId : "";
+    const id = safeId || (game && typeof game.name === "string" ? game.name : "unknown");
+    logger.action("games", "launch game", { id });
+  }
+
+  function logRecentAdded(logger, id) {
+    if (logger && typeof logger.action === "function" && typeof id === "string" && /^[a-z0-9][a-z0-9_-]*$/i.test(id)) logger.action("games", "recent added", { id });
+  }
+
+  function openGamePage(workspace, page, fallback) {
+    if (workspace && typeof workspace.openPage === "function") workspace.openPage(page);
+    else if (typeof fallback === "function") fallback(page);
+  }
+
+  function rememberWorkspaceGame(workspace, game) {
+    if (!workspace || typeof workspace.rememberGame !== "function" || !game || typeof game.url !== "string") return false;
+    if (/^\/pages\/[a-z-]+\.html$/.test(game.url)) return false;
+    workspace.rememberGame({ name: game.name, url: game.url });
+    return true;
+  }
+
   function gameKeyFor(game) {
     if (!game || typeof game !== "object") return "";
     if (game.pinnedId) return `pinned:${game.pinnedId}`;
@@ -40,7 +68,7 @@
     });
   }
 
-  const logic = { readList, writeList, filterGames, gameKeyFor };
+  const logic = { readList, writeList, filterGames, gameKeyFor, logDrawerState, logGameLaunch, logRecentAdded, openGamePage, rememberWorkspaceGame };
   root.GraipGamesDrawerLogic = logic;
   if (typeof module !== "undefined" && module.exports) module.exports = logic;
   if (!root.document) return;
@@ -91,13 +119,14 @@
     setStateList(RECENT_KEY, list.slice(0, 30));
     const tile = currentGames().find((entry) => entry.key === key);
     const pin = pinned.find((entry) => `pinned:${entry.id}` === key);
+    const tileNode = tile && tile.tile;
+    const recentId = pin ? pin.id : tileNode && tileNode.dataset.graipGameId;
+    if (recentId) logRecentAdded(root.GraipLog, recentId);
     const catalog = Array.isArray(root.graipGames) ? root.graipGames : [];
     const tileUrl = tile && tile.tile.dataset.graipGameUrl;
     const game = pin ? { name: pin.name, url: `/pages/${pin.page}.html` }
       : tile ? catalog.find((entry) => entry && (tileUrl ? entry.url === tileUrl : String(entry.name).toLocaleLowerCase() === tile.name.trim().toLocaleLowerCase())) : null;
-    if (game && typeof game.url === "string" && root.GraipWorkspace && typeof root.GraipWorkspace.rememberGame === "function") {
-      root.GraipWorkspace.rememberGame({ name: game.name, url: game.url });
-    }
+    if (game) rememberWorkspaceGame(root.GraipWorkspace, game);
   }
 
   function refresh() {
@@ -217,8 +246,10 @@
       titleWrap.appendChild(title);
       card.append(art, titleWrap);
       const open = () => {
-        if (typeof root.toggleGames === "function") root.toggleGames();
-        if (typeof root.navTo === "function") root.navTo(entry.page);
+        openGamePage(root.GraipWorkspace, entry.page, (page) => {
+          if (typeof root.toggleGames === "function") root.toggleGames();
+          if (typeof root.navTo === "function") root.navTo(page);
+        });
       };
       card.addEventListener("click", open);
       card.addEventListener("keydown", (event) => {
@@ -355,7 +386,13 @@
     });
     document.addEventListener("click", (event) => {
       const tile = event.target.closest && event.target.closest(".games-container .game-launch-card");
-      if (tile && !event.target.closest(".game-favorite-toggle")) rememberRecent(gameKey(tile));
+      if (tile && !event.target.closest(".game-favorite-toggle")) {
+        const catalog = Array.isArray(root.graipGames) ? root.graipGames : [];
+        const item = catalog.find((game) => game && game.id && String(game.id) === tile.dataset.graipGameId);
+        const pin = pinned.find((game) => game.id === tile.dataset.graipPinned);
+        logGameLaunch(root.GraipLog, item || pin || { name: tile.dataset.graipGameName || "unknown" });
+        rememberRecent(gameKey(tile));
+      }
     }, true);
     observeContainer();
     seedTiles();
@@ -381,8 +418,12 @@
   });
 
   if (typeof root.MutationObserver === "function") {
+    let wasOpen = gamesRoot.classList.contains("settings-shown");
     openObserver = new root.MutationObserver(() => {
-      if (gamesRoot.classList.contains("settings-shown")) initialize();
+      const isOpen = gamesRoot.classList.contains("settings-shown");
+      if (wasOpen !== isOpen) logDrawerState(root.GraipLog, isOpen);
+      wasOpen = isOpen;
+      if (isOpen) initialize();
     });
     openObserver.observe(gamesRoot, { attributes: true, attributeFilter: ["class"] });
   }

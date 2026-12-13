@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 const solo = require("../assets/js/solo-game-logic.js");
 const allowedWords = read("assets/json/daily-word-allowed.txt").split(/\r?\n/).filter((line) => !line.startsWith("#")).join(" ").trim().split(/\s+/);
 solo.setAllowedGuesses(allowedWords);
@@ -16,7 +17,7 @@ test("solo game pages load mobile-friendly markup and their local scripts", () =
   assert.match(minesweeper, /\/assets\/css\/mobile\.css/);
   assert.match(minesweeper, /\/assets\/js\/minesweeper\.js/);
   assert.match(minesweeper, /value="beginner"[\s\S]*value="intermediate"[\s\S]*value="expert"/);
-  assert.match(minesweeper, /--mine-cell-size: clamp\(40px, calc\(100vw \/ 9\), 44px\)/);
+  assert.match(minesweeper, /--mine-cell-size: clamp\(24px, calc\(\(100vw - 64px\) \/ var\(--mine-cols\) - 3px\), 40px\)/);
   assert.match(read("assets/js/minesweeper.js"), /pointerdown/);
   assert.match(read("assets/js/minesweeper.js"), /event\.key\.toLowerCase\(\) !== "f"/);
   assert.match(read("assets/js/minesweeper.js"), /hoveredIndex >= 0 \? hoveredIndex : focusedIndex/);
@@ -38,8 +39,10 @@ test("Minesweeper keyboard flagging keeps focus and supports pre-reveal flags", 
   assert.match(source, /role", "gridcell"/);
   assert.match(source, /next === index\) \{ cells\[index\]\.tabIndex = 0; return; \}/);
   const page = read("pages/minesweeper.html");
-  assert.match(page, /min-width: 0; min-height: 0;/);
-  assert.match(page, /--mine-cell-size: max\(20px, calc\(\(100vw - 64px\) \/ 16 - 2px\)\)/);
+  assert.match(page, /min-width: 24px; min-height: 24px;/);
+  assert.match(page, /--mine-cols: 9; --mine-cell-size: clamp\(24px, calc\(\(100vw - 64px\) \/ var\(--mine-cols\) - 3px\), 40px\)/);
+  assert.match(read("assets/js/minesweeper.js"), /setProperty\("--mine-cols", String\(settings\.columns\)\)/);
+  assert.match(page, /mine-board-scroll \{[^}]*overflow: auto/);
   assert.match(source, /boardEl\.addEventListener\("click"/);
   assert.doesNotMatch(source, /button\.addEventListener\("click"/);
 });
@@ -61,11 +64,18 @@ test("Daily Word uses a QWERTY layout and keeps handlers live while loading its 
   assert.match(source, /guesses = parsed\.guesses\.map\(\(word\) => String\(word\)\.toLowerCase\(\)\)\.filter\(\(word\) => \/\^\[a-z\]\{5\}\$\/.test\(word\)\)/);
 });
 
-test("Back buttons schedule drawer reopening in the surviving parent window", () => {
-  for (const source of [read("assets/js/minesweeper.js"), read("assets/js/daily-word.js")]) {
-    assert.match(source, /host\.navTo\("home\?launch=1"\)/);
-    assert.match(source, /host\.setTimeout\(\(\) => \{ if \(typeof host\.toggleGames === "function"\) host\.toggleGames\(\); \}, 0\)/);
-  }
+test("Back-to-games opens the drawer synchronously before the frame is removed", () => {
+  const frame = { removed: false };
+  const calls = [];
+  const host = {
+    document: { querySelector() { return { classList: { contains() { return false; } } }; } },
+    toggleGames() { calls.push("drawer-open"); },
+    navTo(page) { calls.push(`navigate:${page}`); frame.removed = true; },
+  };
+  vm.runInNewContext(read("assets/js/solo-game-logic.js"), { window: host });
+  assert.equal(host.GraipSoloGames.returnToGames(host), true);
+  assert.deepEqual(calls, ["drawer-open", "navigate:home?launch=1"]);
+  assert.equal(frame.removed, true);
 });
 
 test("daily word list documents its public-domain source", () => {

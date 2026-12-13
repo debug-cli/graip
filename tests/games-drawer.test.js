@@ -4,7 +4,35 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
-const { filterGames, readList, writeList, gameKeyFor } = require("../assets/js/games-drawer.js");
+const { filterGames, readList, writeList, gameKeyFor, logDrawerState, logGameLaunch, logRecentAdded, openGamePage, rememberWorkspaceGame } = require("../assets/js/games-drawer.js");
+
+test("drawer event logging records state and catalog identity without URL data", () => {
+  const events = [];
+  const logger = { action: (...args) => events.push(args) };
+  logDrawerState(logger, true);
+  logDrawerState(logger, false);
+  logGameLaunch(logger, { id: "daily-word", name: "Daily Word", url: "/pages/daily-word.html?secret=value" });
+  logGameLaunch(logger, { id: "https://host/path?secret=value", name: "Daily Word" });
+  logRecentAdded(logger, "daily-word");
+  logRecentAdded(logger, "https://host/path?secret=value");
+  assert.deepEqual(events, [
+    ["games", "games drawer open"],
+    ["games", "games drawer close"],
+    ["games", "launch game", { id: "daily-word" }],
+    ["games", "launch game", { id: "Daily Word" }],
+    ["games", "recent added", { id: "daily-word" }],
+  ]);
+  assert.doesNotMatch(JSON.stringify(events), /https?:|secret|daily-word\.html/);
+});
+
+test("page-targeted game recents open the page name directly, not a play overlay URL", () => {
+  const calls = [];
+  openGamePage({ openPage: (page) => calls.push(["openPage", page]) }, "daily-word", (page) => calls.push(["fallback", page]));
+  const workspace = { rememberGame: (game) => calls.push(["remember", game]) };
+  assert.equal(rememberWorkspaceGame(workspace, { name: "Daily Word", url: "/pages/daily-word.html" }), false);
+  assert.equal(rememberWorkspaceGame(workspace, { name: "Arcade", url: "/games/arcade/index.html" }), true);
+  assert.deepEqual(calls, [["openPage", "daily-word"], ["remember", { name: "Arcade", url: "/games/arcade/index.html" }]]);
+});
 
 test("game views filter case-insensitively and preserve favorites/recent selections", () => {
   const games = [
@@ -76,7 +104,7 @@ test("drawer initialization is lazy and observer-owned text updates are idempote
   assert.match(source, /containerObserver\.disconnect\(\);[\s\S]*?seedTiles\(\);[\s\S]*?containerObserver\.observe\(container, OBSERVE\)/);
   assert.match(source, /if \(relevant && !scheduled\)/);
   assert.match(source, /get pinned\(\) \{ return pinned\.slice\(\); \}/);
-  assert.match(source, /GraipWorkspace\.rememberGame/);
+  assert.match(source, /rememberWorkspaceGame\(root\.GraipWorkspace, game\)/);
   assert.match(source, /event\.defaultPrevented[\s\S]*?!gamesRoot\.classList\.contains\("settings-shown"\)/);
 });
 

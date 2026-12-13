@@ -9,6 +9,7 @@
   const shareButton = document.getElementById("word-share");
   const shareOutput = document.getElementById("word-share-result");
   const shareLabel = document.getElementById("word-share-label");
+  const shareLegend = document.querySelector(".word-share-legend");
   const dateEl = document.getElementById("word-date");
   const backButton = document.getElementById("word-back");
   if (!grid || !keyboard || !message || !shareButton || !shareOutput || !shareLabel || !dateEl) return;
@@ -80,6 +81,7 @@
   }
 
   function renderKeyboard() {
+    keyboard.dataset.logPrivate = "true";
     keyboard.replaceChildren();
     ["qwertyuiop", "asdfghjkl"].forEach((letters) => {
       const row = document.createElement("div");
@@ -101,6 +103,7 @@
     button.className = "word-key";
     button.textContent = label;
     button.dataset.key = key;
+    button.dataset.logLabel = "word key";
     if (wide) button.dataset.wide = "true";
     if (key.length === 1) {
       const status = statusForKey(key);
@@ -168,6 +171,7 @@
     shareOutput.value = result;
     shareOutput.hidden = false;
     shareLabel.hidden = false;
+    if (shareLegend) shareLegend.hidden = false;
     try {
       if (!root.navigator || !root.navigator.clipboard || !root.navigator.clipboard.writeText) throw new Error("Clipboard unavailable");
       await root.navigator.clipboard.writeText(result);
@@ -179,11 +183,7 @@
   if (backButton) backButton.addEventListener("click", () => {
     try {
       const host = root.top && root.top !== root ? root.top : root.parent;
-      if (host && host !== root && typeof host.navTo === "function") {
-        host.navTo("home?launch=1");
-        host.setTimeout(() => { if (typeof host.toggleGames === "function") host.toggleGames(); }, 0);
-        return;
-      }
+      if (host && host !== root && logic.returnToGames(host)) return;
     } catch (_) { /* a standalone page falls through to its home link */ }
     root.location.href = "/";
   });
@@ -195,6 +195,7 @@
   if (!completed) message.textContent = "Loading the guess list…";
   function dictionaryFailed() {
     dictionaryState = "unavailable";
+    if (root.GraipLog && typeof root.GraipLog.warn === "function") root.GraipLog.warn("games", "daily word list unavailable");
     logic.setAllowedGuesses([]);
     message.textContent = "Guess list unavailable. Saved guesses were kept; only built-in answers can be submitted.";
   }

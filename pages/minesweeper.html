@@ -31,9 +31,9 @@
         .mine-stat strong { color: var(--bright-text); }
         .mine-message { min-height: 24px; color: var(--bright-text); }
         .mine-board-scroll { max-width: 100%; overflow: auto; padding: 4px; }
-        .mine-board { --mine-cell-size: 40px; display: grid; gap: 3px; width: max-content; min-width: min-content; margin: 0 auto; padding: 8px; border: 1px solid var(--border-3); border-radius: 14px; background: var(--bg-2); }
+        .mine-board { --mine-cols: 9; --mine-cell-size: clamp(24px, calc((100vw - 64px) / var(--mine-cols) - 3px), 40px); display: grid; gap: 3px; width: max-content; min-width: min-content; margin: 0 auto; padding: 8px; border: 1px solid var(--border-3); border-radius: 14px; background: var(--bg-2); }
         .mine-row { display: grid; gap: inherit; width: max-content; }
-        .mine-cell { box-sizing: border-box; width: var(--mine-cell-size); height: var(--mine-cell-size); min-width: 40px; min-height: 40px; padding: 0; border: 1px solid var(--border-3); border-radius: 6px; color: var(--bright-text); background: var(--bg-3); font: inherit; font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer; touch-action: manipulation; }
+        .mine-cell { box-sizing: border-box; width: var(--mine-cell-size); height: var(--mine-cell-size); min-width: 24px; min-height: 24px; padding: 0; border: 1px solid var(--border-3); border-radius: 6px; color: var(--bright-text); background: var(--bg-3); font: inherit; font-size: 15px; font-weight: 700; line-height: 1; cursor: pointer; touch-action: manipulation; }
         .mine-cell:hover:not(.is-open) { filter: brightness(1.12); }
         .mine-cell.is-open { border-color: var(--border-4); color: var(--bright-text); background: var(--bg); cursor: default; }
         .mine-cell.is-flagged { color: var(--accent); }
@@ -45,7 +45,6 @@
         @media (max-width: 700px) {
             body { padding: 14px 0 28px; }
             .mine-board-scroll { width: 100%; padding: 0; }
-            .mine-board { --mine-cell-size: clamp(40px, calc(100vw / 9), 44px); gap: 0; padding: 0; border: 0; }
             .mine-toolbar { gap: 7px; }
         }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } }
@@ -53,10 +52,6 @@
         .mine-back { display: block; margin: 0 auto 0 0; }
         @media (max-width: 640px) { body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
         .mine-cell { -webkit-touch-callout: none; user-select: none; }
-        @media (max-width: 420px) {
-            .mine-board { --mine-cell-size: max(20px, calc((100vw - 64px) / 16 - 2px)); }
-            .mine-cell { min-width: 0; min-height: 0; }
-        }
     </style>
     <script>if (window.top !== window) document.documentElement.classList.add('framed');</script>
 </head>

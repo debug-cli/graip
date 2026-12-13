@@ -60,6 +60,7 @@
     const total = settings.rows * settings.columns;
     boardEl.setAttribute("role", "grid");
     boardEl.setAttribute("aria-label", "Minesweeper board");
+    boardEl.style.setProperty("--mine-cols", String(settings.columns));
     boardEl.style.gridTemplateColumns = "minmax(0, max-content)";
     let cells = Array.from(boardEl.querySelectorAll(".mine-cell"));
     if (cells.length !== total) {
@@ -256,11 +257,7 @@
   if (backButton) backButton.addEventListener("click", () => {
     try {
       const host = root.top && root.top !== root ? root.top : root.parent;
-      if (host && host !== root && typeof host.navTo === "function") {
-        host.navTo("home?launch=1");
-        host.setTimeout(() => { if (typeof host.toggleGames === "function") host.toggleGames(); }, 0);
-        return;
-      }
+      if (host && host !== root && logic.returnToGames(host)) return;
     } catch (_) { /* a standalone page falls through to its home link */ }
     root.location.href = "/";
   });

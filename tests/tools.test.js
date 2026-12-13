@@ -39,10 +39,21 @@ test("MD5 implementation matches known ASCII and UTF-8 vectors", () => {
   assert.equal(tools.md5("😀"), "2a02eac39d716a70ecf37579185927b6");
 });
 
-test("JSON formatter warns before unsafe numbers can be rounded", () => {
+test("JSON formatter warns before unsafe or lexically changed numbers can be rounded", () => {
   assert.throws(() => tools.formatJson('{"n":9007199254740993}'), /outside JavaScript's safe range/);
   assert.throws(() => tools.formatJson('{"n":1e309}'), /outside JavaScript's safe range/);
+  assert.throws(() => tools.formatJson('{"n":1.0}'), /number token/);
+  assert.throws(() => tools.formatJson('{"n":1e2}'), /number token/);
   assert.equal(tools.formatJson('{"note":"9007199254740993","n":12}'), '{\n  "note": "9007199254740993",\n  "n": 12\n}');
+});
+
+test("tool run logs identify the tool only and never include sensitive errors", () => {
+  const events = [];
+  const logger = { action: (...args) => events.push(args), warn: (...args) => events.push(args) };
+  tools.logToolRun(logger, "json", null);
+  tools.logToolRun(logger, "base64-decode", new Error("private input payload"));
+  assert.deepEqual(events, [["tools", "run json"], ["tools", "base64-decode failed"]]);
+  assert.doesNotMatch(JSON.stringify(events), /private input payload/);
 });
 
 test("color conversion validates channels and preserves alpha", () => {

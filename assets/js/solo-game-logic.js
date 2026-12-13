@@ -116,6 +116,16 @@
     return Array.isArray(board) && board.length > 0 && board.every((cell) => cell.mine || cell.revealed);
   }
 
+  function returnToGames(host) {
+    if (!host || typeof host.navTo !== "function") return false;
+    try {
+      const drawer = host.document && host.document.querySelector && host.document.querySelector(".games-wrapper");
+      if (drawer && !drawer.classList.contains("settings-shown") && typeof host.toggleGames === "function") host.toggleGames();
+    } catch (_) { /* a standalone page may not share the shell DOM */ }
+    host.navTo("home?launch=1");
+    return true;
+  }
+
   function utcDateStamp(date) {
     const value = date instanceof Date ? date : new Date(date);
     if (Number.isNaN(value.getTime())) throw new TypeError("Invalid date");
@@ -159,7 +169,7 @@
     return [`Daily Word ${stamp} ${score}`, ...rows].join("\n");
   }
 
-  const api = { WORDS: ANSWER_WORDS, ANSWER_WORDS, get ALLOWED_GUESSES() { return allowedGuesses; }, setAllowedGuesses, DIFFICULTIES, neighbors, createMinesBoard, floodReveal, revealCell, toggleFlag, chordReveal, hasWon, utcDateStamp, dailyWordFor, evaluateGuess, shareGrid };
+  const api = { WORDS: ANSWER_WORDS, ANSWER_WORDS, get ALLOWED_GUESSES() { return allowedGuesses; }, setAllowedGuesses, DIFFICULTIES, neighbors, createMinesBoard, floodReveal, revealCell, toggleFlag, chordReveal, hasWon, utcDateStamp, dailyWordFor, evaluateGuess, shareGrid, returnToGames };
   root.GraipSoloGames = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

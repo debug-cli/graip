@@ -93,6 +93,13 @@
     return { next() { return ++latest; }, isCurrent(request) { return request === latest; } };
   }
 
+  function logToolRun(logger, id, error) {
+    if (!logger) return;
+    if (error) {
+      if (typeof logger.warn === "function") logger.warn("tools", `${id} failed`);
+    } else if (typeof logger.action === "function") logger.action("tools", `run ${id}`);
+  }
+
   async function hash(value, algorithm, cryptoObject) {
     const name = String(algorithm).toUpperCase();
     if (name === "MD5") return md5(value);
@@ -136,7 +143,30 @@
         }
       }
     }
-    return JSON.stringify(JSON.parse(source), null, 2);
+    const numberTokens = (text) => {
+      const tokens = [];
+      let string = false, escapedString = false;
+      for (let index = 0; index < text.length; index++) {
+        const char = text[index];
+        if (string) {
+          if (escapedString) escapedString = false;
+          else if (char === "\\") escapedString = true;
+          else if (char === '"') string = false;
+          continue;
+        }
+        if (char === '"') { string = true; continue; }
+        if (char === "-" || /[0-9]/.test(char)) {
+          const match = text.slice(index).match(/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/);
+          if (match) { tokens.push(match[0]); index += match[0].length - 1; }
+        }
+      }
+      return tokens;
+    };
+    const formatted = JSON.stringify(JSON.parse(source), null, 2);
+    if (JSON.stringify(numberTokens(source)) !== JSON.stringify(numberTokens(formatted))) {
+      throw new Error("JSON number formatting would change a number token; formatting was stopped to preserve it.");
+    }
+    return formatted;
   }
 
   function urlEncode(value) { return encodeURIComponent(String(value)); }
@@ -219,7 +249,7 @@
     return Array.from({ length: amount }, (_, index) => words[index % words.length]).join(" ") + ".";
   }
 
-  const logic = { base64Encode, base64Decode, generatePassword, md5, hash, createRequestGate, uuidV4, formatJson, urlEncode, urlDecode, colorConvert, loremIpsum };
+  const logic = { base64Encode, base64Decode, generatePassword, md5, hash, createRequestGate, logToolRun, uuidV4, formatJson, urlEncode, urlDecode, colorConvert, loremIpsum };
   root.GraipTools = logic;
   if (typeof module !== "undefined" && module.exports) module.exports = logic;
 
@@ -270,8 +300,13 @@
     const button = document.querySelector(`[data-run="${id}"]`);
     if (!button) return;
     button.addEventListener("click", async () => {
-      try { await operation(); }
-      catch (error) { showToast(error.message || "Could not complete this action", true); }
+      try {
+        await operation();
+        logToolRun(root.GraipLog, id);
+      } catch (error) {
+        logToolRun(root.GraipLog, id, error);
+        showToast(error.message || "Could not complete this action", true);
+      }
     });
   }
 
