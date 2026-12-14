@@ -303,9 +303,29 @@
   // ---------------------------------------------------------------- collect
 
   /** Current values of every exported setting, skipping keys never written. */
-  function collect() {
+  // O1-18/26: categories for backup. Labels are shown in the Backup panel.
+  const GROUP_LABELS = {
+    appearance: "Appearance and theme",
+    cloaking: "Cloaking and panic",
+    proxy: "Proxy and search",
+    gaming: "Games",
+    logging: "Debug logging",
+  };
+  // The categories in schema order, so the panel and the file agree.
+  function groups() {
+    const out = [];
+    for (const entry of SCHEMA) if (out.indexOf(entry.group) === -1) out.push(entry.group);
+    return out;
+  }
+  // `only` is an optional list of categories. Missing means every category.
+  function inGroups(entry, only) {
+    return !Array.isArray(only) || only.indexOf(entry.group) !== -1;
+  }
+
+  function collect(only) {
     const out = {};
     for (const entry of SCHEMA) {
+      if (!inGroups(entry, only)) continue;
       const value = read(entry.key);
       if (!has(entry, value)) continue;
       const clean = sanitize(entry, value);
@@ -317,7 +337,7 @@
     return out;
   }
 
-  function exportData() {
+  function exportData(only) {
     let page = "";
     try {
       page = global.location ? global.location.origin + "/" : "";
@@ -330,13 +350,13 @@
       version: VERSION,
       exportedAt: new Date().toISOString(),
       site: page,
-      settings: collect(),
+      settings: collect(only),
     };
   }
 
-  function exportJSON(pretty) {
+  function exportJSON(pretty, only) {
     try {
-      return JSON.stringify(exportData(), null, pretty === false ? 0 : 2);
+      return JSON.stringify(exportData(only), null, pretty === false ? 0 : 2);
     } catch (error) {
       return JSON.stringify({ format: FORMAT, version: VERSION, settings: {} });
     }
@@ -586,8 +606,8 @@
   }
 
   /** Download the current config as a .json file. */
-  function download() {
-    const body = exportJSON();
+  function download(only) {
+    const body = exportJSON(undefined, only);
     const name = `graip-settings-${stamp()}.json`;
     const doc = global.document;
 
@@ -621,8 +641,8 @@
     }
   }
 
-  async function copy() {
-    const body = exportJSON();
+  async function copy(only) {
+    const body = exportJSON(undefined, only);
     try {
       if (global.navigator && global.navigator.clipboard) {
         await global.navigator.clipboard.writeText(body);
@@ -784,8 +804,64 @@
       });
     }
 
+    bindCategories(doc);
     renderSummary();
     log("debug", "settings backup panel ready");
+  }
+
+  // Category switches with Enable all / Disable all, and the save/copy buttons that use them.
+  function selectedGroups(doc) {
+    const boxes = [...doc.querySelectorAll("[data-backup-group]")];
+    return boxes.filter((box) => box.checked).map((box) => box.getAttribute("data-backup-group"));
+  }
+  function bindCategories(doc) {
+    const list = doc.getElementById("backup-categories");
+    const save = doc.getElementById("backup-save");
+    const copyBtn = doc.getElementById("backup-copy");
+    const note = doc.getElementById("backup-categories-note");
+    if (!list) return;
+    if (!list.childElementCount) {
+      groups().forEach((group) => {
+        const label = doc.createElement("label");
+        label.className = "backup-category";
+        const box = doc.createElement("input");
+        box.type = "checkbox";
+        box.checked = true;
+        box.setAttribute("data-backup-group", group);
+        const text = doc.createElement("span");
+        text.textContent = GROUP_LABELS[group] || group;
+        label.append(box, text);
+        list.append(label);
+      });
+    }
+    const refresh = () => {
+      const chosen = selectedGroups(doc);
+      if (save) save.disabled = !chosen.length;
+      if (copyBtn) copyBtn.disabled = !chosen.length;
+      if (note) note.textContent = chosen.length ? "" : "Pick at least one category to save or copy.";
+    };
+    list.addEventListener("change", refresh);
+    const setAll = (on) => {
+      list.querySelectorAll("[data-backup-group]").forEach((box) => { box.checked = on; });
+      refresh();
+    };
+    const all = doc.getElementById("backup-enable-all");
+    const none = doc.getElementById("backup-disable-all");
+    if (all) all.addEventListener("click", () => setAll(true));
+    if (none) none.addEventListener("click", () => setAll(false));
+    global.GraipSettingsUiSave = function () {
+      const chosen = selectedGroups(doc);
+      if (!chosen.length) { toast("error", "Pick at least one category."); return; }
+      download(chosen);
+    };
+    global.GraipSettingsUiCopy = function () {
+      const chosen = selectedGroups(doc);
+      if (!chosen.length) { toast("error", "Pick at least one category."); return; }
+      api.copy(chosen).then((ok) => {
+        toast(ok ? "success" : "error", ok ? "Settings JSON copied." : "Could not copy — use Save settings file.");
+      });
+    };
+    refresh();
   }
 
   const api = {
@@ -793,6 +869,8 @@
     VERSION,
     SCHEMA,
     IGNORED,
+    groups,
+    groupLabel: (group) => GROUP_LABELS[group] || group,
     MAX_BYTES,
     types: TYPES,
     sanitize,

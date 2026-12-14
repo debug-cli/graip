@@ -194,3 +194,15 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
   .ws-tile-body > .ws-widget { max-width:none; width:100%; min-height:0; box-sizing:border-box; }
 }
 .ws-note { margin:6px 0 0; font-size:12px; line-height:1.5; color:var(--text); opacity:.8; }
+/* O1-18/26: Backup categories and actions. Switches are 2 columns on desktop, 1 on phones. */
+.backup-categories-set { border:1px solid var(--border-3); border-radius:14px; padding:12px 14px; margin:12px 0; }
+.backup-categories-set legend { padding:0 6px; color:var(--bright-text); }
+.backup-categories { display:grid; grid-template-columns:minmax(0,1fr); gap:8px 16px; }
+@media (min-width:700px) { .backup-categories { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+.backup-category { display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; color:var(--text); }
+.backup-category input { width:18px; height:18px; margin:0; accent-color:var(--accent); }
+.backup-bulk { margin-top:8px; }
+.backup-actions { flex-wrap:wrap; align-items:center; gap:10px; }
+.backup-actions .backup-save { min-height:48px; padding:0 22px; font-size:15px; }
+.backup-actions .backup-secondary { min-height:40px; font-size:13px; opacity:.9; }
+.backup-actions button:disabled { opacity:.45; cursor:not-allowed; }

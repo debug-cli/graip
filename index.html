@@ -501,14 +501,27 @@
                         search engine, game store and logging. It never contains your tabs, your history or the debug
                         log. Workspace backups also include your bookmarks, notes, tasks and recent games; treat backup files as private. Background image files are never included.</p>
 
-                    <div class="hcontainer debug-buttons">
-                        <button class="button" onclick="GraipSettings.download()">
+                    <fieldset class="backup-categories-set">
+                        <legend>What to include</legend>
+                        <div id="backup-categories" class="backup-categories"></div>
+                        <div class="hcontainer backup-bulk">
+                            <button class="button backup-secondary" type="button" id="backup-enable-all">Enable all</button>
+                            <button class="button backup-secondary" type="button" id="backup-disable-all">Disable all</button>
+                        </div>
+                        <p class="hint" id="backup-categories-note" aria-live="polite"></p>
+                    </fieldset>
+                    <div class="hcontainer debug-buttons backup-actions">
+                        <button class="button backup-save" type="button" id="backup-save" onclick="GraipSettingsUiSave()">
                             Save settings file
                         </button>
-                        <button class="button" onclick="GraipSettingsUiCopy(this)">
-                            Copy as JSON
+                        <button class="button backup-secondary" type="button" id="backup-copy" onclick="GraipSettingsUiCopy(this)">
+                            Copy to clipboard
+                        </button>
+                        <button class="button backup-secondary" type="button" id="backup-chats" disabled aria-describedby="backup-chats-note">
+                            Export chats
                         </button>
                     </div>
+                    <p class="hint" id="backup-chats-note">Assistant chats are not saved on this device yet, so there is nothing to export.</p>
 
                     <h3>Restore from a file</h3>
                     <input id="settings-import-file" type="file" accept="application/json,.json" hidden>

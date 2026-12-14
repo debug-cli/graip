@@ -413,7 +413,6 @@
 
             if (responseType === "text") {
                 const data = await res.text();
-                console.log("AI RESPONSE:" + data);
 
                 div.innerHTML = ``;
                 anim(div, data, 10);
