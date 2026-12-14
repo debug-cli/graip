@@ -231,3 +231,12 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
   outline: 2px solid var(--accent, #a78bfa); outline-offset: -2px;
 }
 
+/* O1-09: calculator tile. The keys reflow with the widget; theme colors only. */
+.ws-widget:has(> .ws-calc) { display: flex; flex-direction: column; }
+.ws-calc { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; flex: 1 1 auto; min-height: 0; }
+.ws-calc-out { text-align: right; font-size: clamp(20px, 6cqi, 28px); overflow: hidden; white-space: nowrap; padding: 4px 6px; font-variant-numeric: tabular-nums; }
+.ws-calc-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; min-height: 0; }
+.ws-calc-keys button { min-height: 36px; border: 0; border-radius: 12px; font: inherit; color: inherit; cursor: pointer; background: color-mix(in srgb, var(--text, #fff) 8%, transparent); }
+.ws-calc-keys button:focus-visible { outline: 2px solid var(--accent, #a78bfa); outline-offset: 2px; }
+.ws-calc-keys .ws-calc-wide { grid-column: span 4; }
+

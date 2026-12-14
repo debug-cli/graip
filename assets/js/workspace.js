@@ -297,20 +297,44 @@
     let hero=$('#ws-hero');
     if(!hero){hero=el('div',null,{id:'ws-hero'});[...home.childNodes].filter(n=>n.id!=='ws-home').forEach(n=>hero.append(n));home.prepend(hero);}
 let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(area);}area.replaceChildren();const tilesBar=el('div',null,{class:'ws-tiles-bar'});button('Edit',tilesEditor,tilesBar);area.append(tilesBar);const shortcuts=el('div',null,{class:'ws-home-shortcuts'});if(prefs.shortcuts){button('Bookmarks',bookmarks,shortcuts);if(host()!==root){button('Games',()=>openPage('games'),shortcuts);button('Apps',()=>openPage('apps'),shortcuts);}area.append(shortcuts);}const widgets=el('div',null,{class:'ws-widgets'});area.append(widgets);
-    ['clock','todo','notes'].forEach(key=>{if(!prefs[key])return;const widget=el('section',null,{class:'ws-widget',tabindex:'0','aria-label':key+' widget. Arrow keys move; Shift arrows resize.','data-log-private':'true','data-tile':key});const header=el('h3',key==='todo'?'To-do list':key[0].toUpperCase()+key.slice(1));widget.append(header);const state=prefs.widgets[key]||{};widget.style.width=(state.w||240)+'px';widget.style.height=(state.h||190)+'px';widget.style.transform='translate('+(state.x||0)+'px,'+(state.y||0)+'px)';
+    ['clock','todo','notes','calc'].forEach(key=>{if(!prefs[key])return;const widget=el('section',null,{class:'ws-widget',tabindex:'0','aria-label':key+' widget. Arrow keys move; Shift arrows resize.','data-log-private':'true','data-tile':key});const header=el('h3',({todo:'To-do list',calc:'Calculator'})[key]||key[0].toUpperCase()+key.slice(1));widget.append(header);const state=prefs.widgets[key]||{};widget.style.width=(state.w||240)+'px';widget.style.height=(state.h||(key==='calc'?360:190))+'px';widget.style.transform='translate('+(state.x||0)+'px,'+(state.y||0)+'px)';
       const persist=(e)=>{if(e && e.target && e.target.closest('h3, input, textarea, button'))return;const old=prefs.widgets[key]||{};save('widgets',{...prefs.widgets,[key]:{...old,w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
       let drag;header.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();const old=prefs.widgets[key]||{};drag={x:e.clientX,y:e.clientY,ox:old.x||0,oy:old.y||0};header.setPointerCapture(e.pointerId);};header.onpointermove=e=>{if(!drag)return;const x=Math.max(0,Math.min(1500,drag.ox+e.clientX-drag.x)),y=Math.max(0,Math.min(1500,drag.oy+e.clientY-drag.y));widget.style.transform='translate('+x+'px,'+y+'px)';widget.dataset.x=x;widget.dataset.y=y;};header.onpointerup=()=>{if(!drag)return;const original=drag;drag=null;const moved=widget.dataset.x!==undefined||widget.dataset.y!==undefined;if(moved)L('widget move',{key});save('widgets',{...prefs.widgets,[key]:{...(prefs.widgets[key]||{}),x:widget.dataset.x===undefined?original.ox:Number(widget.dataset.x),y:widget.dataset.y===undefined?original.oy:Number(widget.dataset.y),w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
       widget.onkeydown=e=>{if(e.target!==widget||!e.key.startsWith('Arrow'))return;e.preventDefault();L(e.shiftKey?'widget resize':'widget move',{key});const old=prefs.widgets[key]||{},n={x:old.x||0,y:old.y||0,w:widget.offsetWidth,h:widget.offsetHeight};const prop=e.shiftKey?(e.key==='ArrowLeft'||e.key==='ArrowRight'?'w':'h'):(e.key==='ArrowLeft'||e.key==='ArrowRight'?'x':'y');n[prop]=Math.max(e.shiftKey?150:0,Math.min(1500,n[prop]+(['ArrowLeft','ArrowUp'].includes(e.key)?-10:10)));save('widgets',{...prefs.widgets,[key]:n});widget.style.width=n.w+'px';widget.style.height=n.h+'px';widget.style.transform='translate('+n.x+'px,'+n.y+'px)';};widget.addEventListener('pointerup',persist);
       if(key==='clock'){widget.append(el('time','',{class:'ws-clock'}));}
+      if(key==='calc'){widget.append(calculator());}
       if(key==='notes'){const note=el('textarea',prefs.note,{'aria-label':'Notes','maxlength':'8000',placeholder:'A little space to think…','data-log-private':'true'});let noteTimer=null;
       note.oninput=()=>{clearTimeout(noteTimer);noteTimer=setTimeout(()=>{L('note edited');},2000);save('note',note.value);};widget.append(note);}
       if(key==='todo'){const form=el('form',null,{'data-log-private':'true'});const add=input('text','');add.placeholder='Add a task';add.setAttribute('aria-label','New task');form.append(add);const b=el('button',null,{type:'submit','aria-label':'Add task','data-log-label':'add task',class:'ws-add-plus'});b.append(el('i',null,{class:'fas fa-plus','aria-hidden':'true'}));form.append(b);form.onsubmit=e=>{e.preventDefault();if(add.value.trim()&&update('todos',l=>[...l,{text:add.value.trim(),done:false}])){L('task add');renderHome();}};widget.append(form);prefs.todos.forEach((t)=>{const text=t.text,done=t.done;const row=el('div',null,{class:'ws-row'}),check=input('checkbox','');check.checked=done;const span=el('span',text);span.id='ws-todo-'+Math.random().toString(36).slice(2,8);check.setAttribute('aria-labelledby',span.id);check.onchange=()=>{L('task toggle');update('todos',l=>l.map(v=>(v.text===text&&v.done===done)?{...v,done:check.checked}:v));};row.append(check,span);const del=button('Delete',()=>{L('task delete');update('todos',l=>l.filter(v=>!(v.text===text&&v.done===done)));renderHome();},row);del.setAttribute('data-log-label','delete task');widget.append(row);});}widgets.append(widget);
     });const games=el('div',null,{id:'ws-games'});area.append(games);renderGames();tick();mountTiles(area,shortcuts,games);if(root.GraipLiquid)root.GraipLiquid.refresh();}
+  // O1-09: a calculator tile. Left to right, no eval, no network. Entries are never logged.
+  function calculator(){
+    const wrap=el('div',null,{class:'ws-calc','data-log-private':'true'});
+    const shown=el('output','0',{class:'ws-calc-out','aria-live':'polite','aria-label':'Calculator result'});
+    const keys=el('div',null,{class:'ws-calc-keys'});
+    let acc=null, op=null, entry='0', fresh=true;
+    const show=()=>{shown.textContent=entry;};
+    const reset=()=>{ if(entry==='Error'){acc=null;op=null;entry='0';fresh=true;} };
+    const apply=(a,o,b)=>o==='+'?a+b:o==='−'?a-b:o==='×'?a*b:(b===0?NaN:a/b);
+    const digit=(d)=>{ reset(); if(d==='.'){ if(fresh){entry='0.';fresh=false;} else if(!entry.includes('.')) entry+='.'; } else if(fresh){entry=d;fresh=false;} else entry=entry==='0'?d:entry+d; show(); };
+    const operator=(o)=>{ reset(); const v=Number(entry); acc=(acc!==null&&op&&!fresh)?apply(acc,op,v):v; op=o; fresh=true; entry=String(acc); if(!Number.isFinite(acc)){entry='Error';acc=null;op=null;} show(); };
+    const equals=()=>{ reset(); if(op===null) return; const r=apply(acc,op,Number(entry)); acc=null; op=null; fresh=true; entry=Number.isFinite(r)?String(r):'Error'; show(); };
+    const clear=()=>{acc=null;op=null;entry='0';fresh=true;show();};
+    const add=(text,label,fn,cls)=>{const b=el('button',text,{type:'button',class:cls||'','aria-label':label,'data-log-label':label});b.onclick=fn;keys.append(b);};
+    [['7','8','9','÷'],['4','5','6','×'],['1','2','3','−'],['0','.','C','+']].forEach(row=>row.forEach(t=>{
+      if(t==='C') add(t,'calc clear',clear);
+      else if('÷×−+'.includes(t)) add(t,'calc operator',()=>operator(t));
+      else add(t,t==='.'?'calc decimal':'calc digit',()=>digit(t));
+    }));
+    add('=','calc equals',equals,'ws-calc-wide');
+    wrap.append(shown,keys);
+    return wrap;
+  }
   // O1-09: the Edit panel shows and hides the Home tiles. It writes the same validated prefs as Settings.
   function tilesEditor(){
     const box=dialog('Home tiles');
     const list=el('div',null,{class:'ws-tile-editor'});
-    const keys=[['shortcuts','Bookmarks'],['clock','Clock'],['todo','To-do'],['notes','Notes'],['pill','Top-center clock pill']];
+    const keys=[['shortcuts','Bookmarks'],['clock','Clock'],['todo','To-do'],['notes','Notes'],['calc','Calculator'],['pill','Top-center clock pill']];
     const boxes={};
     const setOne=(k,on)=>{boxes[k].checked=on;save(k,on);};
     keys.forEach(([k,label])=>{const cb=input('checkbox','');cb.checked=!!prefs[k];cb.onchange=()=>{save(k,cb.checked);renderHome();L('tile toggle',{key:k,on:cb.checked});};boxes[k]=field(list,label,cb);});
@@ -325,7 +349,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
   function mountTiles(area,shortcuts,games){
     if(!root.GraipTileSheet)return;
     const items=[];
-    [['clock','Clock','ri-time-line'],['todo','To-do','ri-checkbox-circle-line'],['notes','Notes','ri-sticky-note-line']].forEach(([key,label,icon])=>{const node=area.querySelector('[data-tile="'+key+'"]');if(node)items.push({key,label,icon,node});});
+    [['clock','Clock','ri-time-line'],['todo','To-do','ri-checkbox-circle-line'],['notes','Notes','ri-sticky-note-line'],['calc','Calculator','ri-calculator-line']].forEach(([key,label,icon])=>{const node=area.querySelector('[data-tile="'+key+'"]');if(node)items.push({key,label,icon,node});});
     if(shortcuts&&shortcuts.childNodes.length)items.push({key:'bookmarks',label:'Bookmarks',icon:'ri-bookmark-line',node:shortcuts});
     if(games&&games.childNodes.length)items.push({key:'recent',label:'Keep playing',icon:'ri-gamepad-line',node:games});
     root.GraipTileSheet.render(area,items);
