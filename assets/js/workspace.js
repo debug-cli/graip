@@ -240,7 +240,7 @@
     g.append(el('p','Images never enter backups or share codes. Imported Image mode needs an image already stored on this device.'));
     const snow=setting(g,'snow','Falling snow');snow.id='ws-snow-control';g.append(el('p','Snow is disabled by your system or graip reduced-motion preference.',{id:'ws-snow-note'}));setting(g,'density','Snow density');
     setting(g,'font','Google Fonts family name');
-    const fonts=el('div',null,{class:'ws-fonts'});g.append(fonts);['sfc','onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf'].forEach(f=>button(f,()=>{if(save('font',f)){L(f?'font set':'font clear',{font:f});applyAppearance();}},fonts).setAttribute('aria-pressed',String((prefs.font||'sfc')===f)));
+    const fonts=el('div',null,{class:'ws-fonts'});g.append(fonts);['sfc','onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf'].forEach(f=>button(f,()=>{if(save('font',f)){L(f?'font set':'font clear',{font:f});applyAppearance();fonts.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===f)));}},fonts).setAttribute('aria-pressed',String((prefs.font||'sfc')===f)));
     g.append(el('p','Reduced Motion remains in General. Existing themes, colors and bundled fonts are unchanged. Select Existing palette mode to return to the theme selector.'));
     g=group('Appearance presets');
     button('Save current look',()=>{const box=dialog('Save current look');const name=field(box,'Preset name',input('text','My look'));button('Save',()=>{if(!name.value.trim())return;if(update('presets',l=>[...l,{name:name.value.trim().slice(0,60),look:currentLook()}].slice(-12))){L('preset save');box.close();renderPresets();}},box);},g);
@@ -296,17 +296,29 @@
     // Workspace widgets follow it rather than changing the hero's anchor.
     let hero=$('#ws-hero');
     if(!hero){hero=el('div',null,{id:'ws-hero'});[...home.childNodes].filter(n=>n.id!=='ws-home').forEach(n=>hero.append(n));home.prepend(hero);}
-let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(area);}area.replaceChildren();const tilesBar=el('div',null,{class:'ws-tiles-bar'});button('Edit',tilesEditor,tilesBar);area.append(tilesBar);const shortcuts=el('div',null,{class:'ws-home-shortcuts'});if(prefs.shortcuts){button('Bookmarks',bookmarks,shortcuts);if(host()!==root){button('Games',()=>openPage('games'),shortcuts);button('Apps',()=>openPage('apps'),shortcuts);}area.append(shortcuts);}const widgets=el('div',null,{class:'ws-widgets'});area.append(widgets);
-    ['clock','todo','notes','calc'].forEach(key=>{if(!prefs[key])return;const widget=el('section',null,{class:'ws-widget',tabindex:'0','aria-label':key+' widget. Arrow keys move; Shift arrows resize.','data-log-private':'true','data-tile':key});const header=el('h3',({todo:'To-do list',calc:'Calculator'})[key]||key[0].toUpperCase()+key.slice(1));widget.append(header);const state=prefs.widgets[key]||{};widget.style.width=(state.w||240)+'px';widget.style.height=(state.h||(key==='calc'?360:190))+'px';widget.style.transform='translate('+(state.x||0)+'px,'+(state.y||0)+'px)';
+let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(area);}area.replaceChildren();const tilesBar=el('div',null,{class:'ws-tiles-bar'});button('Edit',tilesEditor,tilesBar);area.append(tilesBar);area.onpointerup=()=>alignTilesBar();area.onkeyup=()=>alignTilesBar();const shortcuts=el('div',null,{class:'ws-home-shortcuts'});if(prefs.shortcuts){button('Bookmarks',bookmarks,shortcuts);if(host()!==root){button('Games',()=>openPage('games'),shortcuts);button('Apps',()=>openPage('apps'),shortcuts);}area.append(shortcuts);}const widgets=el('div',null,{class:'ws-widgets'});area.append(widgets);
+    ['clock','todo','notes','calc','timer','calendar'].forEach(key=>{if(!prefs[key])return;const widget=el('section',null,{class:'ws-widget',tabindex:'0','aria-label':key+' widget. Arrow keys move; Shift arrows resize.','data-log-private':'true','data-tile':key});const header=el('h3',({todo:'To-do list',calc:'Calculator',timer:'Timer',calendar:'Calendar'})[key]||key[0].toUpperCase()+key.slice(1));widget.append(header);const state=prefs.widgets[key]||{};widget.style.width=(state.w||240)+'px';widget.style.height=(state.h||({calc:360,calendar:300,timer:280}[key]||190))+'px';widget.style.transform='translate('+(state.x||0)+'px,'+(state.y||0)+'px)';
       const persist=(e)=>{if(e && e.target && e.target.closest('h3, input, textarea, button'))return;const old=prefs.widgets[key]||{};save('widgets',{...prefs.widgets,[key]:{...old,w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
       let drag;header.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();const old=prefs.widgets[key]||{};drag={x:e.clientX,y:e.clientY,ox:old.x||0,oy:old.y||0};header.setPointerCapture(e.pointerId);};header.onpointermove=e=>{if(!drag)return;const x=Math.max(0,Math.min(1500,drag.ox+e.clientX-drag.x)),y=Math.max(0,Math.min(1500,drag.oy+e.clientY-drag.y));widget.style.transform='translate('+x+'px,'+y+'px)';widget.dataset.x=x;widget.dataset.y=y;};header.onpointerup=()=>{if(!drag)return;const original=drag;drag=null;const moved=widget.dataset.x!==undefined||widget.dataset.y!==undefined;if(moved)L('widget move',{key});save('widgets',{...prefs.widgets,[key]:{...(prefs.widgets[key]||{}),x:widget.dataset.x===undefined?original.ox:Number(widget.dataset.x),y:widget.dataset.y===undefined?original.oy:Number(widget.dataset.y),w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
       widget.onkeydown=e=>{if(e.target!==widget||!e.key.startsWith('Arrow'))return;e.preventDefault();L(e.shiftKey?'widget resize':'widget move',{key});const old=prefs.widgets[key]||{},n={x:old.x||0,y:old.y||0,w:widget.offsetWidth,h:widget.offsetHeight};const prop=e.shiftKey?(e.key==='ArrowLeft'||e.key==='ArrowRight'?'w':'h'):(e.key==='ArrowLeft'||e.key==='ArrowRight'?'x':'y');n[prop]=Math.max(e.shiftKey?150:0,Math.min(1500,n[prop]+(['ArrowLeft','ArrowUp'].includes(e.key)?-10:10)));save('widgets',{...prefs.widgets,[key]:n});widget.style.width=n.w+'px';widget.style.height=n.h+'px';widget.style.transform='translate('+n.x+'px,'+n.y+'px)';};widget.addEventListener('pointerup',persist);
       if(key==='clock'){widget.append(el('time','',{class:'ws-clock'}));}
       if(key==='calc'){widget.append(calculator());}
+      if(key==='timer'){widget.append(timerTile());}
+      if(key==='calendar'){widget.append(calendarTile());}
       if(key==='notes'){const note=el('textarea',prefs.note,{'aria-label':'Notes','maxlength':'8000',placeholder:'A little space to think…','data-log-private':'true'});let noteTimer=null;
       note.oninput=()=>{clearTimeout(noteTimer);noteTimer=setTimeout(()=>{L('note edited');},2000);save('note',note.value);};widget.append(note);}
       if(key==='todo'){const form=el('form',null,{'data-log-private':'true'});const add=input('text','');add.placeholder='Add a task';add.setAttribute('aria-label','New task');form.append(add);const b=el('button',null,{type:'submit','aria-label':'Add task','data-log-label':'add task',class:'ws-add-plus'});b.append(el('i',null,{class:'fas fa-plus','aria-hidden':'true'}));form.append(b);form.onsubmit=e=>{e.preventDefault();if(add.value.trim()&&update('todos',l=>[...l,{text:add.value.trim(),done:false}])){L('task add');renderHome();}};widget.append(form);prefs.todos.forEach((t)=>{const text=t.text,done=t.done;const row=el('div',null,{class:'ws-row'}),check=input('checkbox','');check.checked=done;const span=el('span',text);span.id='ws-todo-'+Math.random().toString(36).slice(2,8);check.setAttribute('aria-labelledby',span.id);check.onchange=()=>{L('task toggle');update('todos',l=>l.map(v=>(v.text===text&&v.done===done)?{...v,done:check.checked}:v));};row.append(check,span);const del=button('Delete',()=>{L('task delete');update('todos',l=>l.filter(v=>!(v.text===text&&v.done===done)));renderHome();},row);del.setAttribute('data-log-label','delete task');widget.append(row);});}widgets.append(widget);
-    });const games=el('div',null,{id:'ws-games'});area.append(games);renderGames();tick();mountTiles(area,shortcuts,games);if(root.GraipLiquid)root.GraipLiquid.refresh();}
+    });const games=el('div',null,{id:'ws-games'});area.append(games);renderGames();tick();mountTiles(area,shortcuts,games);alignTilesBar();if(root.GraipLiquid)root.GraipLiquid.refresh();}
+  // O1-31: the Edit bar ends where the widget row ends, so it sits on the grid's right edge.
+  function alignTilesBar(){
+    const area=$('#ws-home'), bar=area&&area.querySelector('.ws-tiles-bar');
+    if(!bar) return;
+    const widgets=[...area.querySelectorAll('.ws-widget')].filter(w=>w.getBoundingClientRect().width>0);
+    if(!widgets.length){ bar.style.removeProperty('--ws-row-w'); return; }
+    const left=area.getBoundingClientRect().left;
+    const right=Math.max(...widgets.map(w=>w.getBoundingClientRect().right));
+    bar.style.setProperty('--ws-row-w', Math.max(0,Math.round(right-left))+'px');
+  }
   // O1-09: a calculator tile. Left to right, no eval, no network. Entries are never logged.
   function calculator(){
     const wrap=el('div',null,{class:'ws-calc','data-log-private':'true'});
@@ -330,11 +342,88 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
     wrap.append(shown,keys);
     return wrap;
   }
+  // O1-09: a stopwatch and a countdown. Runs on the device only. Logs record the action and mode, never a time.
+  function timerTile(){
+    const wrap=el('div',null,{class:'ws-timer','data-log-private':'true'});
+    const modes=el('div',null,{class:'ws-timer-modes',role:'group','aria-label':'Timer mode'});
+    const shown=el('output','00:00',{class:'ws-timer-out','aria-label':'Time'});
+    const minutes=input('number','5'); minutes.min='1'; minutes.max='180'; minutes.setAttribute('aria-label','Countdown minutes');
+    const status=el('p',null,{class:'ws-timer-status',role:'status'});
+    const actions=el('div',null,{class:'ws-timer-actions'});
+    let mode='stopwatch', running=false, touched=false, base=0, startedAt=0, total=300000, handle=null;
+    const clampMinutes=()=>Math.min(180,Math.max(1,Math.floor(Number(minutes.value)||5)));
+    const fmt=(ms)=>{const s=Math.max(0,Math.floor(ms/1000));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=s%60;const p=n=>String(n).padStart(2,'0');return h?h+':'+p(m)+':'+p(sec):p(m)+':'+p(sec);};
+    const elapsed=()=>running?base+(Date.now()-startedAt):base;
+    const current=()=>mode==='stopwatch'?elapsed():Math.max(0,total-elapsed());
+    const stopClock=()=>{ if(handle!==null){ clearInterval(handle); handle=null; } };
+    const paint=()=>{
+      if(mode==='countdown'&&!running&&!touched) total=clampMinutes()*60000;
+      shown.textContent=fmt(current());
+      main.textContent=running?'Pause':(touched?'Resume':'Start');
+      minutes.disabled=mode!=='countdown'||running||touched;
+      note.hidden=!(mode==='countdown'&&minutes.disabled);
+      modeButtons.forEach(([b,m])=>b.setAttribute('aria-pressed',String(m===mode)));
+    };
+    const tickClock=()=>{
+      if(wrap.isConnected===false){ stopClock(); return; }
+      if(mode==='countdown'&&running&&elapsed()>=total){ base=total; running=false; stopClock(); status.textContent="Time's up"; }
+      paint();
+    };
+    const start=()=>{
+      if(mode==='countdown'&&base>=total){ base=0; }
+      if(mode==='countdown'&&!touched) total=clampMinutes()*60000;
+      status.textContent='';
+      running=true; touched=true; startedAt=Date.now(); stopClock(); handle=setInterval(tickClock,250);
+      L('timer start',{mode}); paint();
+    };
+    const pause=()=>{ base=elapsed(); running=false; stopClock(); L('timer pause',{mode}); paint(); };
+    const reset=()=>{ running=false; touched=false; base=0; stopClock(); status.textContent=''; L('timer reset',{mode}); paint(); };
+    const setMode=(next)=>{ if(next===mode) return; running=false; touched=false; base=0; stopClock(); status.textContent=''; mode=next; L('timer mode',{mode}); paint(); };
+    const modeButtons=[['Stopwatch','stopwatch'],['Countdown','countdown']].map(([label,m])=>{
+      const b=button(label,()=>setMode(m),modes); b.setAttribute('aria-pressed',String(m===mode)); return [b,m];
+    });
+    const main=button('Start',()=>{ if(running) pause(); else start(); },actions);
+    button('Reset',reset,actions);
+    minutes.onchange=()=>paint();
+    const note=el('p',"Stop the timer to change the minutes.",{class:'ws-timer-note'});
+    const minRow=el('label',null,{class:'ws-timer-min'}); minRow.append(el('span','Minutes'),minutes);
+    wrap.append(modes,shown,minRow,note,actions,status);
+    paint();
+    return wrap;
+  }
+  // O1-09: a month calendar. Local dates only; the shown dates are never logged.
+  function calendarTile(){
+    const wrap=el('div',null,{class:'ws-cal','data-log-private':'true'});
+    const now=new Date(); let y=now.getFullYear(), m=now.getMonth();
+    const head=el('div',null,{class:'ws-cal-head'});
+    const grid=el('div',null,{class:'ws-cal-grid','aria-label':'Days of the month'});
+    const paint=()=>{
+      title.textContent=new Date(y,m,1).toLocaleDateString([],{month:'short',year:'numeric'});
+      grid.replaceChildren();
+      for(let i=0;i<7;i++){ const d=new Date(2026,0,4+i); grid.append(el('span',d.toLocaleDateString([],{weekday:'narrow'}),{class:'ws-cal-dow','aria-label':d.toLocaleDateString([],{weekday:'long'})})); }
+      const first=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate(), t=new Date();
+      for(let i=0;i<first;i++) grid.append(el('span','',{class:'ws-cal-blank','aria-hidden':'true'}));
+      for(let d=1;d<=days;d++){
+        const isToday=y===t.getFullYear()&&m===t.getMonth()&&d===t.getDate();
+        const cell=el('span',String(d),{class:'ws-cal-day'+(isToday?' ws-cal-today':'')});
+        if(isToday) cell.setAttribute('aria-current','date');
+        grid.append(cell);
+      }
+    };
+    const go=(step)=>{ if(step===0){ const n=new Date(); y=n.getFullYear(); m=n.getMonth(); } else { const d=new Date(y,m+step,1); y=d.getFullYear(); m=d.getMonth(); } L('calendar month',{step}); paint(); };
+    const prev=button('‹',()=>go(-1),head); prev.setAttribute('aria-label','Previous month');
+    const title=el('strong','',{class:'ws-cal-title','aria-live':'polite'}); head.append(title);
+    const next=button('›',()=>go(1),head); next.setAttribute('aria-label','Next month');
+    button('Today',()=>go(0),head);
+    wrap.append(head,grid);
+    paint();
+    return wrap;
+  }
   // O1-09: the Edit panel shows and hides the Home tiles. It writes the same validated prefs as Settings.
   function tilesEditor(){
     const box=dialog('Home tiles');
     const list=el('div',null,{class:'ws-tile-editor'});
-    const keys=[['shortcuts','Bookmarks'],['clock','Clock'],['todo','To-do'],['notes','Notes'],['calc','Calculator'],['pill','Top-center clock pill']];
+    const keys=[['shortcuts','Bookmarks'],['clock','Clock'],['todo','To-do'],['notes','Notes'],['calc','Calculator'],['timer','Timer'],['calendar','Calendar'],['pill','Top-center clock pill']];
     const boxes={};
     const setOne=(k,on)=>{boxes[k].checked=on;save(k,on);};
     keys.forEach(([k,label])=>{const cb=input('checkbox','');cb.checked=!!prefs[k];cb.onchange=()=>{save(k,cb.checked);renderHome();L('tile toggle',{key:k,on:cb.checked});};boxes[k]=field(list,label,cb);});
@@ -349,11 +438,12 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
   function mountTiles(area,shortcuts,games){
     if(!root.GraipTileSheet)return;
     const items=[];
-    [['clock','Clock','ri-time-line'],['todo','To-do','ri-checkbox-circle-line'],['notes','Notes','ri-sticky-note-line'],['calc','Calculator','ri-calculator-line']].forEach(([key,label,icon])=>{const node=area.querySelector('[data-tile="'+key+'"]');if(node)items.push({key,label,icon,node});});
+    [['clock','Clock','ri-time-line'],['todo','To-do','ri-checkbox-circle-line'],['notes','Notes','ri-sticky-note-line'],['calc','Calculator','ri-calculator-line'],['timer','Timer','ri-timer-line'],['calendar','Calendar','ri-calendar-line']].forEach(([key,label,icon])=>{const node=area.querySelector('[data-tile="'+key+'"]');if(node)items.push({key,label,icon,node});});
     if(shortcuts&&shortcuts.childNodes.length)items.push({key:'bookmarks',label:'Bookmarks',icon:'ri-bookmark-line',node:shortcuts});
     if(games&&games.childNodes.length)items.push({key:'recent',label:'Keep playing',icon:'ri-gamepad-line',node:games});
     root.GraipTileSheet.render(area,items);
   }
+  root.addEventListener&&root.addEventListener('resize',()=>{if($('#ws-home'))alignTilesBar();});
   let dockOpen=false;
   function renderPill(){let pill=$('#ws-pill');if(pill)pill.remove();if(!prefs.pill&&!dockOpen)return;pill=el('div',null,{id:'ws-pill'});button('',()=>{dockOpen=!dockOpen;renderPill();tick();},pill).classList.add('ws-clock');if(dockOpen){button('Apps',()=>openPage('apps'),pill).setAttribute('data-log-label','apps');button('Games',()=>openPage('games'),pill).setAttribute('data-log-label','games');prefs.bookmarks.slice(0,8).forEach(b=>{const bb=button(b.name,()=>browse(b.url),pill);bb.setAttribute('data-log-label','open bookmark');});}d.body.append(pill);tick();}
   function tick(){const now=new Date();$$('.ws-clock').forEach(n=>{n.textContent=now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' · '+now.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});});}

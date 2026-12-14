@@ -164,3 +164,41 @@ test('O1-26: Export chats writes only the assistant group, and import refuses a 
   assert.ok(plain(bad.skipped).some((item) => item.key === 'graip_assistantChats'), 'the chat list is reported as skipped');
   assert.equal(store.get('graip_assistantChats'), chatState, 'the stored chats are untouched by a rejected import');
 });
+
+// O1-17 (review 6b): the network log keeps the host of a request and drops its path.
+// The assistant puts the prompt in the path, so a prompt must never reach the log through a URL.
+test('O1-17: network entries for assistant requests keep the host and drop the prompt path', async () => {
+  const prompt = 'zebra secret 42';
+  const encoded = encodeURIComponent(prompt);
+  const cases = [
+    { name: 'success', fetch: async () => ({ ok: true, status: 200 }) },
+    { name: 'http error', fetch: async () => ({ ok: false, status: 500 }) },
+    { name: 'network failure', fetch: async () => { throw new Error('Failed to fetch'); } },
+  ];
+  for (const c of cases) {
+    const shell = loadShell({
+      storage: fakeStorage({ graip_verboseLogs: 'on', graip_workspace: JSON.stringify({ tourDone: true }) }),
+      setup(ctx) { ctx.fetch = c.fetch; },
+    });
+    const log = shell.ctx.GraipLog;
+    await shell.ctx.fetch(`https://text.pollinations.ai/${encoded}`).catch(() => {});
+    const net = log.entries().filter((e) => e.category === 'net');
+    assert.ok(net.length >= 1, `${c.name}: a net entry is written`);
+    const dump = JSON.stringify(log.entries()) + log.exportJSON() + log.exportText();
+    assert.equal(dump.includes('zebra'), false, `${c.name}: the prompt is not in the log or the export`);
+    assert.equal(dump.includes('secret 42'), false, `${c.name}: no part of the prompt is in the log`);
+    assert.equal(dump.includes(encoded), false, `${c.name}: the encoded prompt is not in the log`);
+    assert.ok(dump.includes('text.pollinations.ai'), `${c.name}: the host is kept`);
+  }
+});
+
+test('O1-55 (review 6b): a failed optional lookup is a debug entry, never an error', async () => {
+  const shell = loadShell({
+    storage: fakeStorage({ graip_verboseLogs: 'on', graip_workspace: JSON.stringify({ tourDone: true }) }),
+    setup(ctx) { ctx.fetch = async () => { throw new Error('blocked'); }; },
+  });
+  await shell.ctx.fetch('https://ipapi.co/json/').catch(() => {});
+  const net = shell.ctx.GraipLog.entries().filter((e) => e.category === 'net');
+  assert.ok(net.length >= 1, 'the failure is recorded');
+  assert.ok(net.every((e) => e.level !== 'error'), 'no entry is at error level');
+});

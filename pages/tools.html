@@ -37,9 +37,11 @@
         /* O1-41/O1-50: compact password generator: length row, one row of chips, result row. */
         .pw-length-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
         .pw-length-row input[type=range] { flex: 1 1 auto; min-width: 0; }
+        /* O1-41: slider and checkboxes use the Graip accent, not the browser default. */
+        .tool-card input[type=range], .tool-card input[type=checkbox] { accent-color: var(--accent); }
         .pw-length-row input[type=number] { width: 84px; }
         .pw-chips { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 8px 0; }
-        .pw-chip { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--border-3); border-radius: 12px; cursor: pointer; color: var(--text); }
+        .pw-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--border-3); border-radius: 12px; cursor: pointer; color: var(--text); }
         .pw-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
         .pw-chip:has(input:checked) { color: var(--bright-text); background: var(--bg-3); border-color: var(--accent); }
         .pw-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }

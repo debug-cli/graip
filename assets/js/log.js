@@ -124,6 +124,19 @@
     }
   }
 
+  // Network entries keep the scheme and host only. Paths and queries can carry what a
+  // user typed (an assistant prompt, a search), so they are never recorded.
+  function netUrl(value) {
+    if (typeof value !== "string" || !value) return value;
+    try {
+      const url = new URL(value, global.location && global.location.href);
+      if (url.protocol === "data:" || url.protocol === "blob:") return url.protocol + "(omitted)";
+      return url.origin + "/(path redacted)";
+    } catch (error) {
+      return "(unparsed request)";
+    }
+  }
+
   /**
    * Shrink arbitrary data to something JSON- and clipboard-friendly while keeping
    * the shape. Errors become {name, message}.
@@ -646,19 +659,21 @@
               const response = await originalFetch(...args);
               if (!response.ok) {
                 log("warn", "net", `HTTP ${response.status}`, {
-                  url: safeUrl(url),
+                  url: netUrl(url),
                   ms: Date.now() - started,
                 });
               } else {
                 log("debug", "net", `HTTP ${response.status}`, {
-                  url: safeUrl(url),
+                  url: netUrl(url),
                   ms: Date.now() - started,
                 });
               }
               return response;
             } catch (error) {
-              log("error", "net", "request failed", {
-                url: safeUrl(url),
+              // A failed request is debug-level: optional lookups (weather, metadata) fail often
+              // and must not show as app errors.
+              log("debug", "net", "request failed", {
+                url: netUrl(url),
                 ms: Date.now() - started,
                 error: (error && error.message) || String(error),
               });

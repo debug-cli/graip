@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const variables = ['--bg','--bg-2','--bg-3','--bg-4','--bg-5','--border','--border-2','--border-3','--border-4','--text','--bright-text','--accent','--accent-2'];
-  const defaults = { theme:'midnight', collapsed:false, order:[], sleep:'Off', look:'Existing', accent:'#a78bfa', advanced:{}, glass:false, liquid:false, background:'None', backgroundColor:'#171225', snow:false, density:35, font:'', shortcuts:true, clock:true, todo:true, notes:true, calc:false, pill:false, widgets:{}, bookmarks:[], todos:[], note:'', recents:[], presets:[], searchTemplate:'https://google.com/search?q=%s', hideAway:false, disguiseTitle:'Document', disguiseIcon:'https://docs.google.com/favicon.ico', masking:0, tourDone:false };
+  const defaults = { theme:'midnight', collapsed:false, order:[], sleep:'Off', look:'Existing', accent:'#a78bfa', advanced:{}, glass:false, liquid:false, background:'None', backgroundColor:'#171225', snow:false, density:35, font:'', shortcuts:true, clock:true, todo:true, notes:true, calc:false, timer:false, calendar:false, pill:false, widgets:{}, bookmarks:[], todos:[], note:'', recents:[], presets:[], searchTemplate:'https://google.com/search?q=%s', hideAway:false, disguiseTitle:'Document', disguiseIcon:'https://docs.google.com/favicon.ico', masking:0, tourDone:false };
   const engines = { Google:'https://google.com/search?q=%s', Bing:'https://bing.com/search?q=%s', DuckDuckGo:'https://duckduckgo.com/?q=%s', Brave:'https://search.brave.com/search?q=%s', Startpage:'https://www.startpage.com/sp/search?query=%s', Ecosia:'https://www.ecosia.org/search?q=%s', Wikipedia:'https://en.wikipedia.org/w/index.php?search=%s', Qwant:'https://www.qwant.com/?q=%s' };
   const color = x => typeof x === 'string' && /^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(x);
   const text = (x,n=200) => typeof x === 'string' && x.length <= n && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(x);
@@ -72,7 +72,7 @@
     if (key === 'disguiseIcon') return icon(x);
     if (key === 'note') return text(x,8000);
     if (key === 'advanced') return plain(x) && Object.entries(x).every(([k,v]) => variables.includes(k) && color(v));
-    if (key === 'widgets') return plain(x) && Object.entries(x).every(([k,v]) => ['clock','todo','notes','calc'].includes(k) && plain(v) && Object.keys(v).every(p => ['x','y','w','h'].includes(p)) && Object.values(v).every(n => Number.isFinite(n) && n >= 0 && n <= 2000));
+    if (key === 'widgets') return plain(x) && Object.entries(x).every(([k,v]) => ['clock','todo','notes','calc','timer','calendar'].includes(k) && plain(v) && Object.keys(v).every(p => ['x','y','w','h'].includes(p)) && Object.values(v).every(n => Number.isFinite(n) && n >= 0 && n <= 2000));
     if (!Array.isArray(x) || x.length > (key === 'todos' ? 100 : 50)) return false;
     if (key === 'order') return new Set(x).size === x.length && x.every(n => Number.isInteger(n) && n >= 0 && n < 50);
     if (key === 'todos') return x.every(t => plain(t) && Object.keys(t).every(k => ['text','done'].includes(k)) && text(t.text,300) && typeof t.done === 'boolean');

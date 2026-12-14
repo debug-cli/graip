@@ -119,3 +119,38 @@ test("Tools page has one sidebar route and eight correctly categorized utilities
   assert.match(page, /Generators <span>\(4\)<\/span>/);
   assert.match(shell, /onclick="navTo\('tools'\)"[^>]*aria-label="Tools"/);
 });
+
+// O1-41 (review 6b): the password generator runs on load, not only on click.
+// The real tools.js runs in a vm with stub controls, so no browser is needed.
+test("the password generator fills a result when the page loads", () => {
+  const vm = require("node:vm");
+  const make = (extra = {}) => ({ value: "", checked: true, dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, textContent: "", addEventListener() {}, setAttribute() {}, querySelectorAll: () => [], querySelector: () => null, ...extra });
+  const els = {
+    "password-length": make({ value: "20" }),
+    "password-length-range": make({ value: "20" }),
+    "password-upper": make(), "password-lower": make(), "password-numbers": make(), "password-symbols": make({ checked: false }),
+    "password-output": make(),
+  };
+  const runButtons = {};
+  const doc = {
+    querySelector(sel) {
+      if (sel === ".tools-grid") return make({ querySelectorAll: () => [] });
+      if (sel === ".tools-toast") return make();
+      const m = /^\[data-run="(.+)"\]$/.exec(sel);
+      if (m) { runButtons[m[1]] = make(); return runButtons[m[1]]; }
+      return null;
+    },
+    querySelectorAll: () => [],
+    getElementById: (id) => els[id] || null,
+  };
+  const context = { window: {}, document: doc, crypto: globalThis.crypto, console };
+  context.window.document = doc; context.window.crypto = globalThis.crypto;
+  context.window.clearTimeout = clearTimeout; context.window.setTimeout = setTimeout;
+  context.window.navigator = {}; context.window.GraipLog = undefined;
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "assets", "js", "tools.js"), "utf8"), context);
+  const first = els["password-output"].value;
+  assert.equal(first.length, 20, "a 20-character password is ready before any click");
+  assert.match(first, /^[a-zA-Z0-9]+$/, "symbols were off, so only letters and digits");
+  assert.ok(runButtons.password, "Regenerate is still wired to the same operation");
+});

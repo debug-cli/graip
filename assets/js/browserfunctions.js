@@ -1353,7 +1353,7 @@ window.addEventListener("pagehide", () => {
     const divider = document.createElement('span');
     divider.className = 'ws-split-part ws-split-divider';
     divider.setAttribute('aria-hidden', 'true');
-    divider.textContent = '|';
+    divider.textContent = ' | ';
     const other = document.createElement('span');
     other.className = 'ws-split-part';
     other.textContent = rightTitle;

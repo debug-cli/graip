@@ -154,7 +154,7 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 /* O1-08: To-do add is a round plus button; the task input is a little smaller. */
 .ws-widget form{display:flex;align-items:center;gap:8px}
 .ws-widget form input[type=text]{padding:6px 10px;font-size:13px;min-width:0;flex:1 1 auto}
-.ws-add-plus{width:36px;height:36px;min-width:36px;margin:0;padding:0;border-radius:50%;display:inline-grid;place-items:center;font-size:14px}
+.ws-add-plus, .ws-widget .ws-add-plus, .ws-widget button.ws-add-plus{width:36px;height:36px;min-width:36px;min-height:36px;margin:0;padding:0;border-radius:50%;display:inline-grid;place-items:center;font-size:14px}
 .ws-add-plus i{pointer-events:none}
 /* O1-28: on phones Keep playing sits above Bookmarks (games first in the column). */
 @media (max-width:699px){#ws-home{display:flex;flex-direction:column}#ws-games{order:-1}}
@@ -207,7 +207,7 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 .backup-actions .backup-secondary { min-height:40px; font-size:13px; opacity:.9; }
 .backup-actions button:disabled { opacity:.45; cursor:not-allowed; }
 /* O1-09: Edit button above the Home tiles and its small panel. */
-.ws-tiles-bar { display:flex; justify-content:flex-end; margin:0 0 8px; }
+.ws-tiles-bar { display:flex; justify-content:flex-end; margin:0 0 8px; width:var(--ws-row-w, 100%); max-width:100%; box-sizing:border-box; }
 .ws-tile-editor { display:grid; gap:10px; margin:6px 0 14px; }
 .ws-tile-editor .ws-field { min-height:44px; align-items:center; }
 .ws-tile-editor-actions { display:flex; gap:10px; flex-wrap:wrap; }
@@ -239,4 +239,41 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 .ws-calc-keys button { min-height: 36px; border: 0; border-radius: 12px; font: inherit; color: inherit; cursor: pointer; background: color-mix(in srgb, var(--text, #fff) 8%, transparent); }
 .ws-calc-keys button:focus-visible { outline: 2px solid var(--accent, #a78bfa); outline-offset: 2px; }
 .ws-calc-keys .ws-calc-wide { grid-column: span 4; }
+
+/* O1-31: height tiers. A maximized Chromebook window (1366x633) must fit the hero, the search
+   and the tile row without the hero being pinned to the top. Phones are unchanged. */
+/* Covers the spec's 700px tier and the 729px FHD Chromebook height. */
+@media (min-width:1024px) and (max-height:760px) {
+  #homeContent:has(#ws-home) { padding-top:0; padding-bottom:0; }
+  #homeContent:has(#ws-home) .searchathome { height:56px; }
+  #homeContent:has(#ws-home) .online-users { margin-top:6px; }
+  #ws-home { margin:12px auto; }
+  .ws-tiles-bar { margin:0 0 6px; }
+  .ws-tiles-bar button { min-height:36px; }
+  #ws-home .ws-widget[data-tile=clock], #ws-home .ws-widget[data-tile=todo], #ws-home .ws-widget[data-tile=notes] { height:150px !important; }
+  #ws-games { padding-top:10px; }
+  .toast-container { top:16px !important; bottom:auto !important; }
+}
+
+/* O1-09: timer and month calendar tiles. Same token colors as the calculator. */
+.ws-widget:has(> .ws-timer), .ws-widget:has(> .ws-cal) { display:flex; flex-direction:column; }
+.ws-timer, .ws-cal { display:flex; flex-direction:column; gap:8px; min-height:0; flex:1 1 auto; }
+.ws-timer-modes, .ws-timer-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.ws-timer-modes button, .ws-timer-actions button, .ws-cal-head button { min-height:36px; border:0; border-radius:12px; font:inherit; color:inherit; cursor:pointer; background:color-mix(in srgb, var(--text, #fff) 8%, transparent); padding:4px 10px; }
+.ws-timer-modes button, .ws-timer-actions button { margin:0; }
+.ws-timer-modes button { padding:4px 8px; }
+.ws-timer-modes button[aria-pressed="true"] { background:var(--accent, #a78bfa); color:#0b0814; }
+.ws-timer-modes button:focus-visible, .ws-timer-actions button:focus-visible, .ws-cal-head button:focus-visible, .ws-timer-min input:focus-visible { outline:2px solid var(--accent, #a78bfa); outline-offset:2px; }
+.ws-timer-out { font-size:clamp(26px, 8cqi, 36px); font-variant-numeric:tabular-nums; text-align:center; padding:6px 0; }
+.ws-timer-min { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
+.ws-timer-min input { width:84px; min-height:36px; padding:4px 8px; border:1px solid var(--border-3); border-radius:10px; background:var(--bg); color:var(--text); font:inherit; }
+.ws-timer-min input:disabled { opacity:.6; }
+.ws-timer-note, .ws-timer-status { margin:0; font-size:12px; color:var(--text); opacity:.75; }
+.ws-cal-head { display:flex; align-items:center; gap:4px; }
+.ws-cal-head button { min-width:28px; margin:0; padding:4px 6px; white-space:nowrap; }
+.ws-cal-title { flex:1 1 auto; min-width:0; margin:0 2px; text-align:center; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ws-cal-grid { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:2px; text-align:center; font-variant-numeric:tabular-nums; }
+.ws-cal-dow, .ws-cal-day, .ws-cal-blank { padding:4px 0; font-size:12px; border-radius:8px; }
+.ws-cal-dow { opacity:.7; }
+.ws-cal-today { background:var(--accent, #a78bfa); color:#0b0814; font-weight:600; }
 

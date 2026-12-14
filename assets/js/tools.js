@@ -310,12 +310,15 @@
     });
   }
 
-  run("password", () => output("password-output", generatePassword(value("password-length"), {
+  const makePassword = () => output("password-output", generatePassword(value("password-length"), {
     lower: document.getElementById("password-lower").checked,
     upper: document.getElementById("password-upper").checked,
     numbers: document.getElementById("password-numbers").checked,
     symbols: document.getElementById("password-symbols").checked,
-  }, root.crypto)));
+  }, root.crypto));
+  run("password", makePassword);
+  // O1-41: a password is ready as soon as the page opens; Regenerate makes a new one.
+  try { makePassword(); } catch (error) { /* the Regenerate button reports any error */ }
   // O1-41: the length slider and the number box stay in step.
   const lengthBox = document.getElementById("password-length");
   const lengthRange = document.getElementById("password-length-range");
