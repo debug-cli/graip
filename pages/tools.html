@@ -28,6 +28,23 @@
         .tool-card select:focus-visible, .tool-card textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         .tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
         .tool-card { min-width: 0; padding: 18px; border: 1px solid var(--border-3); border-radius: 18px; background: color-mix(in srgb, var(--bg-2) 62%, transparent); }
+        /* O1-42: opaque, isolated panels; inactive ones are hidden, never just faded behind others. */
+        .tool-card { background: var(--bg-2); isolation: isolate; }
+        .tool-card[hidden] { display: none !important; }
+        /* O1-43: at least 8px between a result field and its copy button. */
+        .tool-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .tool-result input, .tool-result textarea { flex: 1 1 180px; min-width: 0; }
+        /* O1-41/O1-50: compact password generator: length row, one row of chips, result row. */
+        .pw-length-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+        .pw-length-row input[type=range] { flex: 1 1 auto; min-width: 0; }
+        .pw-length-row input[type=number] { width: 84px; }
+        .pw-chips { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 8px 0; }
+        .pw-chip { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--border-3); border-radius: 12px; cursor: pointer; color: var(--text); }
+        .pw-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+        .pw-chip:has(input:checked) { color: var(--bright-text); background: var(--bg-3); border-color: var(--accent); }
+        .pw-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        .color-preview[hidden] { display: none; }
         .tool-card[hidden] { display: none; }
         .tool-card h2 { margin: 0 0 5px; color: var(--bright-text); font-size: 20px; }
         .tool-category-label { margin: 0 0 14px; color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
@@ -71,15 +88,14 @@
         <section class="tools-grid" aria-label="Browser tools">
             <article class="tool-card" data-category="generators">
                 <h2>Password generator</h2><p class="tool-category-label">Generator</p>
-                <label for="password-length">Length</label><input id="password-length" type="number" min="4" max="128" value="20">
-                <div class="tool-options" aria-label="Password character sets">
-                    <label><input id="password-lower" type="checkbox" checked> Lowercase</label>
-                    <label><input id="password-upper" type="checkbox" checked> Uppercase</label>
-                    <label><input id="password-numbers" type="checkbox" checked> Numbers</label>
-                    <label><input id="password-symbols" type="checkbox" checked> Symbols</label>
-                </div>
-                <div class="tool-actions"><button type="button" data-run="password">Generate password</button></div>
-                <div class="tool-result"><label for="password-output">Result</label><textarea id="password-output" readonly></textarea><button type="button" data-copy="password-output">Copy</button></div>
+                <div class="pw-length-row"><label for="password-length">Length</label><input id="password-length-range" type="range" min="4" max="128" value="20" aria-label="Length slider"><input id="password-length" type="number" min="4" max="128" value="20" aria-label="Length in characters"></div>
+                <fieldset class="pw-chips"><legend class="sr-only">Character sets</legend>
+                    <label class="pw-chip"><input id="password-upper" type="checkbox" checked aria-label="Uppercase letters A-Z"><span aria-hidden="true">A-Z</span></label>
+                    <label class="pw-chip"><input id="password-lower" type="checkbox" checked aria-label="Lowercase letters a-z"><span aria-hidden="true">a-z</span></label>
+                    <label class="pw-chip"><input id="password-numbers" type="checkbox" checked aria-label="Numbers 0-9"><span aria-hidden="true">0-9</span></label>
+                    <label class="pw-chip"><input id="password-symbols" type="checkbox" checked aria-label="Symbols"><span aria-hidden="true">#&amp;</span></label>
+                </fieldset>
+                <div class="tool-result pw-result"><label for="password-output">Result</label><input id="password-output" readonly><button type="button" data-copy="password-output">Copy</button><button type="button" data-run="password">Regenerate</button></div>
             </article>
             <article class="tool-card" data-category="encoders">
                 <h2>Base64 encode / decode</h2><p class="tool-category-label">Encoder</p>
@@ -116,7 +132,7 @@
                 <h2>Color converter</h2><p class="tool-category-label">Converter</p>
                 <label for="color-input">HEX, RGB, or HSL</label><input id="color-input" value="#e2588d" placeholder="#e2588d or rgb(226, 88, 141)">
                 <div class="tool-actions"><button type="button" data-run="color">Convert color</button></div>
-                <div class="color-preview" aria-label="Color preview"></div>
+                <div class="color-preview" role="img" aria-label="Color preview" hidden></div>
                 <div class="tool-result"><label for="color-hex">HEX</label><input id="color-hex" readonly><button type="button" data-copy="color-hex">Copy</button></div>
                 <div class="tool-result"><label for="color-rgb">RGB</label><input id="color-rgb" readonly><button type="button" data-copy="color-rgb">Copy</button></div>
                 <div class="tool-result"><label for="color-hsl">HSL</label><input id="color-hsl" readonly><button type="button" data-copy="color-hsl">Copy</button></div>

@@ -316,6 +316,13 @@
     numbers: document.getElementById("password-numbers").checked,
     symbols: document.getElementById("password-symbols").checked,
   }, root.crypto)));
+  // O1-41: the length slider and the number box stay in step.
+  const lengthBox = document.getElementById("password-length");
+  const lengthRange = document.getElementById("password-length-range");
+  if (lengthBox && lengthRange) {
+    lengthRange.addEventListener("input", () => { lengthBox.value = lengthRange.value; });
+    lengthBox.addEventListener("input", () => { lengthRange.value = lengthBox.value; });
+  }
   run("base64-encode", () => output("base64-output", base64Encode(value("base64-input"))));
   run("base64-decode", () => output("base64-output", base64Decode(value("base64-input"))));
   const hashRequests = createRequestGate();
@@ -331,11 +338,17 @@
   run("url-encode", () => output("url-output", urlEncode(value("url-input"))));
   run("url-decode", () => output("url-output", urlDecode(value("url-input"))));
   run("color", () => {
+    // O1-44: the swatch stays hidden until the input is a valid color.
+    const preview = document.querySelector(".color-preview");
+    if (preview) preview.hidden = true;
     const converted = colorConvert(value("color-input"));
     output("color-hex", converted.hex);
     output("color-rgb", converted.rgb);
     output("color-hsl", converted.hsl);
-    document.querySelector(".color-preview").style.backgroundColor = converted.hex;
+    if (preview) {
+      preview.style.backgroundColor = converted.hex;
+      preview.hidden = false;
+    }
   });
   run("lorem", () => output("lorem-output", loremIpsum(value("lorem-count"))));
 })(typeof window !== "undefined" ? window : globalThis);
