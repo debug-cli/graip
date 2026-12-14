@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>graip | Daily Word</title>
+    <link rel="icon" href="/assets/img/fav.png?v=12" id="tabIcon">
+    <link rel="stylesheet" href="/assets/css/colors.css" id="css-theme-link">
+    <link rel="stylesheet" href="/assets/css/elements.css">
+    <link rel="stylesheet" href="/assets/css/font.css">
+    <link rel="stylesheet" href="/assets/css/mobile.css">
+    <script src="/assets/js/log.js"></script>
+    <script src="/assets/js/cloak.js"></script>
+    <script src="/assets/js/colors.js"></script>
+    <script defer src="/assets/js/solo-game-logic.js"></script>
+    <script defer src="/assets/js/daily-word.js"></script>
+    <style>
+        body { min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; color: var(--text); background: transparent; }
+        .word-page { width: min(520px, 100%); margin: 0 auto; text-align: center; }
+        .word-heading { margin: 8px 0 2px; color: var(--bright-text); font-size: clamp(28px, 5vw, 42px); }
+        .word-date { margin: 4px 0 14px; color: var(--text); }
+        .word-back, .word-share { min-height: 40px; padding: 8px 14px; border: 1px solid var(--border-3); border-radius: 12px; color: var(--text); background: var(--bg-2); font: inherit; cursor: pointer; }
+        .word-back:hover, .word-share:hover:not(:disabled) { color: var(--bright-text); background: var(--bg-3); border-color: var(--accent); }
+        .word-back:focus-visible, .word-share:focus-visible, .word-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .word-grid { display: grid; grid-template-rows: repeat(6, 1fr); gap: 6px; width: min(330px, 100%); margin: 14px auto 18px; }
+        .word-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+        .word-tile { display: grid; place-items: center; aspect-ratio: 1; border: 2px solid var(--border-3); border-radius: 10px; color: var(--bright-text); background: var(--bg-2); font-size: clamp(20px, 6vw, 30px); font-weight: 700; text-transform: uppercase; }
+        .word-tile.is-filled { border-color: var(--border-2); }
+        .word-tile.is-correct { border-color: var(--accent-2); background: color-mix(in srgb, var(--accent-2) 74%, var(--bg-3)); }
+        .word-tile.is-present { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 70%, var(--bg-3)); }
+        .word-tile.is-absent { border-color: var(--border-4); background: var(--bg-5, var(--bg)); color: var(--text); }
+        .word-message { min-height: 24px; margin: 8px 0; color: var(--bright-text); }
+        .word-keyboard { display: grid; gap: 7px; max-width: 510px; margin: 0 auto; }
+        .word-key-row { display: flex; justify-content: center; gap: 5px; }
+        .word-key { box-sizing: border-box; flex: 0 0 40px; min-width: 40px; min-height: 44px; padding: 4px 5px; border: 1px solid var(--border-3); border-radius: 8px; color: var(--bright-text); background: var(--bg-2); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+        .word-key[data-wide="true"] { flex-basis: 104px; font-size: 12px; }
+        .word-share-legend { margin: 0 auto 10px; color: var(--text); font-size: 13px; }
+        .word-key.is-correct { background: color-mix(in srgb, var(--accent-2) 74%, var(--bg-3)); }
+        .word-key.is-present { background: color-mix(in srgb, var(--accent) 70%, var(--bg-3)); }
+        .word-key.is-absent { color: var(--text); background: var(--bg-5, var(--bg)); }
+        .word-share { margin-top: 16px; }
+        .word-share:disabled { opacity: .5; cursor: not-allowed; }
+        .word-share-result { display: block; box-sizing: border-box; width: min(100%, 420px); min-height: 100px; margin: 10px auto; padding: 10px; border: 1px solid var(--border-3); border-radius: 12px; color: var(--text); background: var(--bg-2); font: inherit; text-align: left; }
+        .word-share-result[hidden] { display: none; }
+        @media (max-width: 420px) {
+            body { padding: 12px 8px 24px; }
+            .word-key-row { gap: 3px; }
+            .word-key { flex: 1 1 0; min-width: 0; min-height: 42px; padding: 3px; font-size: 13px; }
+            .word-key[data-wide="true"] { flex: 1.7 1 0; flex-basis: auto; font-size: 10px; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+        .framed body { padding-top: 72px; }
+        .word-back { display: block; margin: 0 auto 0 0; }
+        @media (max-width: 640px) { body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
+        .word-tile.is-present { border-style: dashed; }
+        .word-tile.is-correct { box-shadow: inset 0 -4px 0 var(--bright-text); }
+    </style>
+    <script>if (window.top !== window) document.documentElement.classList.add('framed');</script>
+</head>
+<body>
+    <main class="word-page">
+        <button type="button" class="word-back" id="word-back">Back to games</button>
+        <h1 class="word-heading">Daily Word</h1>
+        <p class="word-date" id="word-date"></p>
+        <p>Guess the five-letter word in six tries.</p>
+        <div id="word-grid" class="word-grid" role="group" aria-label="Six rows of five letter guesses"></div>
+        <p id="word-message" class="word-message" aria-live="polite">Type a word, then press Enter.</p>
+        <div id="word-keyboard" class="word-keyboard" aria-label="On-screen keyboard" data-log-private></div>
+        <button type="button" id="word-share" class="word-share" disabled>Share result</button>
+        <label for="word-share-result" id="word-share-label" hidden>Copy this emoji grid</label>
+        <textarea id="word-share-result" class="word-share-result" readonly hidden></textarea>
+        <p class="word-share-legend" hidden>🟩 = right spot; 🟨 = in the word, wrong spot.</p>
+    </main>
+</body>
+</html>

@@ -116,6 +116,11 @@
                 </a>
             </li>
             <li>
+                <a onclick="navTo('tools')" href="#" data-page="tools" aria-label="Tools" title="Tools">
+                    <i class="ri-tools-line"></i>
+                </a>
+            </li>
+            <li>
                 <a onclick="navTo('movies')" href="#" data-page="movies" aria-label="Movies">
                     <i class="ri-video-line"></i>
                 </a>
@@ -852,7 +857,7 @@
 
                 let skipped = 0
 
-                if (type === "games") { window.graipGames = items; document.dispatchEvent(new CustomEvent("graipGamesReady", { detail: items })); }
+                if (type === "games") window.graipGames = items;
                 items.forEach(item => {
                     // Entries without a name or target are unusable; drop them
                     // instead of rendering a tile that does nothing.
@@ -874,6 +879,9 @@
                     if (title) title.textContent = item.name
 
                     if (type === "games") {
+                        newAppContainer.dataset.graipGameUrl = item.url;
+                        newAppContainer.dataset.graipGameId = item.id ? String(item.id) : "";
+                        newAppContainer.dataset.graipGameKey = `game:${item.id || item.url}`;
                         newAppContainer.classList.add("game-launch-card")
                         newAppContainer.setAttribute("role", "button")
                         newAppContainer.setAttribute("tabindex", "0")
@@ -882,7 +890,7 @@
                             if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
                                 openMobileGame(item)
                             } else {
-                                window.GraipLog && window.GraipLog.action("nav", "launch game", { id: item.id || item.name });
+                                recordGameLaunch(item);
                                 window.GraipWorkspace && window.GraipWorkspace.rememberGame(item);
                                 toggleGames()
                                 navTo(`play.html?launch=${encodeURIComponent(item.url)}&graipOverlay=1`)
@@ -892,7 +900,7 @@
                         newAppContainer.addEventListener("keydown", event => {
                             if (event.key === "Enter" || event.key === " ") {
                                 event.preventDefault()
-                                openGame()
+                                newAppContainer.click()
                             }
                         })
                     } else {
@@ -904,6 +912,7 @@
                 if (skipped) {
                     console.warn(`[graip] ${type} list: skipped ${skipped} incomplete entries`)
                 }
+                if (type === "games") document.dispatchEvent(new CustomEvent("graipGamesReady", { detail: items }));
                 observe()
             }).catch(error => {
                 console.error(`[graip] ${type} list failed to load:`, error)
@@ -994,6 +1003,12 @@
         const mobileGameTitle = document.getElementById("mobile-game-title")
         const mobileGamePlay = document.getElementById("mobile-game-play")
 
+        // The single launch-log path for catalog games, shared by the desktop
+        // tile and the mobile dialog. Logs the catalog id or name only: never a URL.
+        function recordGameLaunch(game) {
+            window.GraipLog && window.GraipLog.action("nav", "launch game", { id: game.id || game.name })
+        }
+
         function openMobileGame(game) {
             if (!mobileGameDialog || !game) return
             selectedMobileGame = game
@@ -1016,7 +1031,7 @@
         function launchMobileGame() {
             if (!selectedMobileGame) return
             const game = selectedMobileGame
-            window.GraipLog && window.GraipLog.action("nav", "launch game", { id: game.id || game.name })
+            recordGameLaunch(game)
             window.GraipWorkspace && window.GraipWorkspace.rememberGame(game)
             closeMobileGame()
             toggleGames()
@@ -2034,4 +2049,5 @@ window.graipStartFog && window.graipStartFog()
         }
 
     </script>
+    <script src="/assets/js/games-drawer.js"></script>
 </body>

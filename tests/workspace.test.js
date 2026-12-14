@@ -687,3 +687,23 @@ test('n5-8: SW log is gated to top window',()=>{
   const js=read('assets/js/log.js');
   assert.ok(js.includes("if (typeof global.top !== 'undefined' && global.top !== global) return;"));
 });
+test('PR13 merge: one shared launch-log helper runs for desktop and mobile and logs only the catalog id',()=>{
+  const html=read('index.html');
+  const start=html.indexOf('function recordGameLaunch(game) {');
+  assert.ok(start>0);
+  const end=html.indexOf('\n        }\n',start)+'\n        }\n'.length;
+  const calls=[];
+  const ctx={window:{GraipLog:{action:(...a)=>calls.push(a)}}};
+  vm.runInNewContext(html.slice(start,end)+'\n;this.recordGameLaunch=recordGameLaunch;',ctx);
+  ctx.recordGameLaunch({id:'cut-rope',name:'Cut the Rope',url:'/stores/cut-rope/?q=secret'});
+  ctx.recordGameLaunch({name:'Daily Word',url:'/pages/daily-word.html'});
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)),[['nav','launch game',{id:'cut-rope'}],['nav','launch game',{id:'Daily Word'}]]);
+  assert.ok(!JSON.stringify(calls).includes('secret'));
+});
+test('PR13 merge: catalog tile launch URLs resolve on the real origin, never graip.invalid',()=>{
+  const launch='/pages/play.html?launch='+encodeURIComponent('/stores/cut-rope/')+'&graipOverlay=1';
+  const {api}=vm.runInNewContext(read('assets/js/workspace-core.js')+'\n({api:GraipWorkspaceCore})',{URL,location:{origin:'https://graip.vercel.app'}});
+  const r=api.resolvePlayTarget(launch);
+  assert.equal(r.href,'https://graip.vercel.app/stores/cut-rope/');
+  assert.ok(!r.href.includes('graip.invalid'));
+});
