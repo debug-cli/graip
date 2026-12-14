@@ -5,6 +5,9 @@
   if (!C || !d || !d.addEventListener || !root.addEventListener) return;
   let prefs;
   try { prefs = C.parse(root.localStorage.getItem('graip_workspace')); } catch (_) { prefs = C.parse(''); }
+  // O1-02: recorded on every load (not only the first run), so "returning" stays accurate.
+  let welcome = { returning: false, title: 'Welcome to graip' };
+  try { welcome = C.welcomeState(root.localStorage, root.sessionStorage, Date.now()); } catch (_) { /* plain title */ }
   const $ = s => d.querySelector(s);
   const $$ = s => [...d.querySelectorAll(s)];
   const shell = () => !!$('.settings-container');
@@ -52,12 +55,36 @@
   const L = (m, d) => { if (root.GraipLog && root.GraipLog.action) root.GraipLog.action('workspace', m, d); };
   // P6-1: palette ids may be game URLs; keep the path only, never a query.
   const paletteId = v => String(v == null ? '' : v).split(/[?#]/, 1)[0].slice(0, 80);
+  // O1-06: one check for every animation in this file (class, OS setting, or no WAAPI).
+  function motionOff() {
+    const html = d.documentElement;
+    if (html && (html.classList.contains('reduce-motion') || html.classList.contains('graip-reduced-motion'))) return true;
+    return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  // O1-03: closing animates out (dialog opacity/scale plus the blur layer's opacity),
+  // then really closes. A second request while closing is ignored; Reduced Motion closes at once.
+  function closeDialog(box) {
+    if (!box.open || box.dataset.closing === '1') return;
+    if (motionOff() || typeof box.animate !== 'function') { box.close(); return; }
+    box.dataset.closing = '1';
+    box.classList.add('ws-closing');
+    // 70% of the enter time (--dur-m 240 ms) with --ease-in, per the animation spec.
+    const exit = box.animate(
+      [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.97)' }],
+      { duration: 168, easing: 'cubic-bezier(0.3,0,0.8,0.15)', fill: 'forwards' }
+    );
+    const finish = () => { box.dataset.closing = ''; box.classList.remove('ws-closing'); box.close(); };
+    exit.onfinish = finish;
+    exit.oncancel = finish;
+  }
   function dialog(title) {
     const box = el('dialog',null,{class:'ws-dialog','aria-label':title});
     box.append(el('h2',title));
-    const close = button('Close · Esc',() => box.close(),box); close.classList.add('ws-close');
+    const close = button('Close · Esc',() => closeDialog(box),box); close.classList.add('ws-close');
     const previous = d.activeElement;
     box.addEventListener('close',() => { box.remove(); previous && previous.isConnected && previous.focus(); });
+    // Escape is a cancel event; route it through the same animated close.
+    box.addEventListener('cancel',(e) => { e.preventDefault(); closeDialog(box); });
     d.body.append(box); box.showModal(); return box;
   }
   function field(parent,label,control) { const row = el('label',null,{class:'ws-field'}); row.append(el('span',label),control); parent.append(row); return control; }
@@ -278,7 +305,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
   let cover;
   function uncover(){if(cover){cover.remove();cover=null;}}
   function coverAway(){if(!prefs.hideAway||cover||!shell())return;cover=el('div',null,{id:'ws-away','aria-label':'Disguise cover'});const chosen=root.GraipCloak && root.GraipCloak.profile(root.GraipCloak.profileName());const html=chosen && root.GraipCloak.decoyMarkup ? root.GraipCloak.decoyMarkup(chosen.page) : null;if(html){const frame=el('iframe',null,{title:'Disguise page',sandbox:''});frame.srcdoc=html;cover.append(frame);}else cover.append(el('h1',prefs.disguiseTitle),el('p','Your document is ready.'));d.body.append(cover);}
-  function tour(){const box=dialog('Welcome to graip');let step=0;L('tour start');const content=el('div'),dots=el('p',null,{'aria-label':'Tour progress'});box.append(content,dots);const skip=button('Skip',()=>{L('tour skip');finish();},box),next=button('Next',()=>{if(step===3)finish();else{step++;draw();}},box);box.addEventListener('cancel',()=>save('tourDone',true));box.addEventListener('close',()=>save('tourDone',true));function finish(){save('tourDone',true);L('tour done');box.close();}function draw(){L('tour step',{n:step+1});const steps=[['Browse your way','Search from Home or the address bar. Ctrl+K finds pages, games and settings.'],['Find a game','Open Games to explore the library. Your recently played games appear on Home.'],['Make it yours','Open Settings → Workspace for themes, fonts, widgets and navigation.'],['Know your panic key','Configure and test your panic key in Settings → Cloaking before relying on it.']];content.replaceChildren(el('h3',steps[step][0]),el('p',steps[step][1]));dots.textContent=[0,1,2,3].map(i=>i===step?'●':'○').join(' ');dots.setAttribute('aria-label','Step '+(step+1)+' of 4');next.textContent=step===3?'Finish':'Next';}draw();skip.focus();}
+  function tour(){const box=dialog(welcome.title);const heading=box.querySelector('h2');heading&&heading.classList.add('ws-welcome-title');let step=0;L('tour start');const content=el('div'),dots=el('p',null,{'aria-label':'Tour progress'});box.append(content,dots);const skip=button('Skip',()=>{L('tour skip');finish();},box),next=button('Next',()=>{if(step===3)finish();else{step++;draw();}},box);box.addEventListener('cancel',()=>save('tourDone',true));box.addEventListener('close',()=>save('tourDone',true));function finish(){save('tourDone',true);L('tour done');box.close();}function draw(){L('tour step',{n:step+1});const steps=[['Browse your way','Search from Home or the address bar. Ctrl+K finds pages, games and settings.'],['Find a game','Open Games to explore the library. Your recently played games appear on Home.'],['Make it yours','Open Settings → Workspace for themes, fonts, widgets and navigation.'],['Know your panic key','Configure and test your panic key in Settings → Cloaking before relying on it.']];content.replaceChildren(el('h3',steps[step][0]),el('p',steps[step][1]));dots.textContent=[0,1,2,3].map(i=>i===step?'●':'○').join(' ');dots.setAttribute('aria-label','Step '+(step+1)+' of 4');next.textContent=step===3?'Finish':'Next';}draw();skip.focus();}
   function syncHomeVisibility(){
     const home=$('#homeContent');if(!home||!shell())return;
     const obscured=!!$('.settings-shown') || !!$('.browser-container[style*="pointer-events: all"]');

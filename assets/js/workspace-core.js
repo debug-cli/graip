@@ -96,7 +96,30 @@
   function mask(s,level) { const map = {a:'а',e:'е',o:'о',c:'с',p:'р',x:'х',A:'Α',B:'Β',E:'Ε',O:'Ο',T:'Τ'}; return [...s].map((c,i) => level && i % (4-level) === 0 ? map[c] || c : c).join(''); }
   function encode(look) { if (!validLook(look)) throw Error('Invalid appearance'); return btoa(unescape(encodeURIComponent(JSON.stringify({format:'graip-look',look})))); }
   function decode(code) { if (typeof code !== 'string' || code.length > 16000) throw Error('Invalid code'); const x = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); if (x.format !== 'graip-look' || !validLook(x.look)) throw Error('Invalid appearance code'); return x.look; }
-  const api = {defaults,variables,engines,valid,validate,parse,palette,search,shouldSleep,mask,encode,decode,lookKeys,url,icon,isPlayLaunch,resolvePlayTarget,GAME_ROOTS};
+  // O1-02: "Welcome back" for returning visitors. Every storage call is guarded; if
+  // storage cannot be written or read, the plain title is shown, never "back".
+  const VISIT_KEY = 'graip:visits', WELCOME_FLAG = 'graip:welcomeBackShown', RETURN_MS = 30 * 60 * 1000;
+  function welcomeState(local, session, now) {
+    const plain = { returning: false, title: 'Welcome to graip' };
+    try {
+      if (!local || typeof local.setItem !== 'function') return plain;
+      local.setItem('graip:probe', '1');
+      local.removeItem('graip:probe');
+      const prev = JSON.parse(local.getItem(VISIT_KEY) || 'null');
+      const last = prev && typeof prev.last === 'number' ? prev.last : null;
+      const first = prev && typeof prev.first === 'number' ? prev.first : now;
+      const n = prev && typeof prev.n === 'number' ? prev.n : 0;
+      local.setItem(VISIT_KEY, JSON.stringify({ first, last: now, n: n + 1 }));
+      // "Back" shows once per tab session: the session flag is the gate.
+      const shownThisTab = !session || session.getItem(WELCOME_FLAG) === '1';
+      const returning = last !== null && now - last > RETURN_MS && !shownThisTab;
+      if (returning) session.setItem(WELCOME_FLAG, '1');
+      return { returning, title: returning ? 'Welcome back to graip' : 'Welcome to graip' };
+    } catch (_) {
+      return plain;
+    }
+  }
+  const api = {defaults,variables,engines,valid,validate,parse,palette,search,shouldSleep,mask,encode,decode,lookKeys,url,icon,isPlayLaunch,resolvePlayTarget,GAME_ROOTS,welcomeState};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.GraipWorkspaceCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

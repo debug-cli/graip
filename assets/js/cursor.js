@@ -3,7 +3,6 @@ const useCursor = localStorage.getItem("graip_customCursor") ?? "yes";
 let animationId = null;
 let mouseMoveHandler = null;
 let messageHandler = null;
-let hideInterval = null;
 
 function cursor() {
   const cursor = document.createElement("div");
@@ -21,7 +20,17 @@ function cursor() {
     "width 0.15s ease, height 0.15s ease, opacity 0.15s ease, 0.0412s transform";
   cursor.style.mixBlendMode = "difference";
   cursor.id = "cursor-thank-you-zxs";
+  // O1-01: z-index cannot beat the top layer, so the orb is a manual popover (top layer).
+  // It is re-raised after every showModal()/show() so it stays above every dialog.
+  cursor.setAttribute("popover", "manual");
+  cursor.style.margin = "0";
+  cursor.style.right = "auto";
+  cursor.style.bottom = "auto";
+  cursor.style.border = "0";
+  cursor.style.padding = "0";
+  cursor.style.overflow = "visible";
   document.body.appendChild(cursor);
+  raiseOrb();
 
   let cursorVisible = true;
   let lastMove = Date.now();
@@ -34,6 +43,8 @@ function cursor() {
     displayX += (mouseX - displayX) * 0.25;
     displayY += (mouseY - displayY) * 0.25;
     cursor.style.transform = `translate(${displayX - 8}px, ${displayY - 8}px)`;
+    // Hide after 500 ms idle inside the same frame loop (no setInterval).
+    if (cursorVisible && Date.now() - lastMove > 500) hideCursor();
     animationId = requestAnimationFrame(animate);
   }
   animate();
@@ -73,9 +84,6 @@ function cursor() {
   hideCursorStyle.id = "cursor-style-zxs";
   document.head.appendChild(hideCursorStyle);
 
-  hideInterval = setInterval(() => {
-    if (Date.now() - lastMove > 500 && cursorVisible) hideCursor();
-  }, 250);
 
   function hideCursor() {
     cursor.style.opacity = "0";
@@ -86,6 +94,31 @@ function cursor() {
     cursor.style.opacity = "1";
     cursorVisible = true;
   }
+}
+
+function raiseOrb() {
+  const el = document.getElementById("cursor-thank-you-zxs");
+  if (!el || typeof el.showPopover !== "function") return;
+  try {
+    if (el.matches(":popover-open")) el.hidePopover();
+    el.showPopover();
+  } catch (_) { /* top layer unavailable: the z-index fallback still applies */ }
+}
+
+// Wrap the two dialog openers once so every dialog, including the welcome tour, the
+// palette and Settings, opens beneath the orb.
+if (typeof HTMLDialogElement !== "undefined") {
+  ["showModal", "show"].forEach((name) => {
+    const original = HTMLDialogElement.prototype[name];
+    if (typeof original !== "function" || original.graipOrb) return;
+    const wrapped = function (...args) {
+      const result = original.apply(this, args);
+      raiseOrb();
+      return result;
+    };
+    wrapped.graipOrb = true;
+    HTMLDialogElement.prototype[name] = wrapped;
+  });
 }
 
 function removeCursor() {
@@ -100,10 +133,6 @@ function removeCursor() {
   if (messageHandler) {
     window.removeEventListener("message", messageHandler);
     messageHandler = null;
-  }
-  if (hideInterval) {
-    clearInterval(hideInterval);
-    hideInterval = null;
   }
   const cursorEl = document.getElementById("cursor-thank-you-zxs");
   const cursorStyle = document.getElementById("cursor-style-zxs");

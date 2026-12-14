@@ -35,9 +35,11 @@
                 font.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(prefs.font) + '&display=swap';
             } else if (font) { font.remove(); }
         }
-        document.documentElement.classList.toggle('graip-reduced-motion', (() => {
+        const graipReducedMotion = (() => {
             try { return global.localStorage.getItem('graip_reduceMotion') === 'yes'; } catch (_) { return false; }
-        })());
+        })();
+        document.documentElement.classList.toggle('graip-reduced-motion', graipReducedMotion);
+        document.documentElement.classList.toggle('reduce-motion', graipReducedMotion);
     }
     if (global.GraipWorkspaceCore) apply();
     else if (raw && document.createElement && document.head) {

@@ -216,7 +216,7 @@ test('C-2: slash handler yields when another handler already acted',()=>{
 });
 test('K-6: brand casing stays lowercase in onboarding and snow copy',()=>{
   const js=read('assets/js/workspace.js');
-  assert.ok(js.includes("dialog('Welcome to graip')"));
+  assert.ok(read('assets/js/workspace-core.js').includes("title: 'Welcome to graip'"));
   assert.ok(!js.includes("dialog('Welcome to Graip')"));
   assert.ok(js.includes('Snow is disabled by your system or graip reduced-motion preference.'));
 });

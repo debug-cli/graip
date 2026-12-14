@@ -13,7 +13,7 @@
     <script>
         try {
             if (localStorage.getItem("graip_reduceMotion") === "yes") {
-                document.documentElement.classList.add("graip-reduced-motion")
+                document.documentElement.classList.add("graip-reduced-motion", "reduce-motion")
                 localStorage.setItem("graip_particlesOn", "no")
                 localStorage.setItem("graip_customCursor", "no")
             }
@@ -1593,6 +1593,7 @@
 
         function syncMotionSettings(reduced) {
             document.documentElement.classList.toggle("graip-reduced-motion", reduced)
+            document.documentElement.classList.toggle("reduce-motion", reduced)
             motionFeatureControls.forEach((feature) => {
                 feature.classList.toggle("is-motion-disabled", reduced)
                 feature.querySelectorAll("input, select, button, textarea").forEach((control) => {
