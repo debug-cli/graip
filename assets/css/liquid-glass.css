@@ -1,0 +1,16 @@
+/* Liquid Glass (O1-23): translucent chrome for the refraction filter. Only when
+ * html.ws-liquid is set by assets/js/liquid-glass.js (Chrome, not reduced transparency). */
+html.ws-liquid .browser-controls,
+html.ws-liquid #ws-pill,
+html.ws-liquid .searchathome,
+html.ws-liquid .graip-bubble {
+  background: color-mix(in srgb, var(--bg, #220f17) 40%, transparent);
+  border-color: color-mix(in srgb, var(--bright-text, #fff) 22%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+html.ws-liquid .graip-bubble { background: color-mix(in srgb, var(--bg, #220f17) 30%, transparent); }
+@media (prefers-reduced-transparency: reduce) {
+  html.ws-liquid .browser-controls, html.ws-liquid #ws-pill, html.ws-liquid .searchathome, html.ws-liquid .graip-bubble {
+    background: var(--bg, #220f17);
+  }
+}

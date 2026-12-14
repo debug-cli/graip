@@ -193,3 +193,4 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
   .ws-tile-body { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; }
   .ws-tile-body > .ws-widget { max-width:none; width:100%; min-height:0; box-sizing:border-box; }
 }
+.ws-note { margin:6px 0 0; font-size:12px; line-height:1.5; color:var(--text); opacity:.8; }

@@ -187,6 +187,7 @@
     C.variables.forEach(k=>html.style.removeProperty(k));
     if(prefs.look!=='Existing') { const light=prefs.look==='Light'||(prefs.look==='System' && root.matchMedia && root.matchMedia('(prefers-color-scheme: light)').matches); Object.entries({...C.palette(prefs.accent,light),...prefs.advanced}).forEach(([k,v])=>html.style.setProperty(k,v)); }
     html.classList.toggle('ws-glass',prefs.glass);
+    if(root.GraipLiquid)root.GraipLiquid.apply(!!prefs.liquid);
     html.style.setProperty('--ws-font',prefs.font ? '"'+prefs.font+'", sans-serif' : 'sfc, sans-serif');
     // m4-6: mirror colors.js font rule so clearing the font in the shell
     // does not leave the old font applied on sub-pages.
@@ -232,7 +233,7 @@
     const advanced=el('details');advanced.append(el('summary','Advanced CSS variables'));g.append(advanced);
     C.variables.forEach(k=>{const n=input('color',prefs.advanced[k]||C.palette(prefs.accent,prefs.look==='Light')[k]);field(advanced,k,n);n.onchange=()=>{save('advanced',{...prefs.advanced,[k]:n.value});applyAppearance();};});
     button('Clear variable overrides',()=>{save('advanced',{});applyAppearance();},advanced);
-    setting(g,'glass','Glass panels');setting(g,'background','Home / new-tab background',['None','Color','Image']);setting(g,'backgroundColor','Background color');
+    setting(g,'glass','Glass panels');const liquid=setting(g,'liquid','Liquid Glass (Chrome only)');if(!(root.GraipLiquid&&root.GraipLiquid.supported())){liquid.disabled=true;liquid.setAttribute('aria-describedby','ws-liquid-note');const note=el('p','Liquid Glass needs Chrome. It is off here and stays off.',{id:'ws-liquid-note',class:'ws-note'});g.append(note);}setting(g,'background','Home / new-tab background',['None','Color','Image']);setting(g,'backgroundColor','Background color');
     const image=input('file','');image.accept='image/png,image/jpeg,image/webp,image/gif';field(g,'Background image (device only, max 8 MB)',image);
     image.onchange=async()=>{const file=image.files[0];if(!file)return;if(file.size>8*1024*1024||!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){status('Choose a PNG, JPEG, WebP or GIF under 8 MB.');return;}try{await imageStore('put',file);save('background','Image');applyAppearance();status('Image saved only on this device.');}catch(e){status(e.message);}};
     button('Delete stored image',async()=>{try{await imageStore('delete');save('background','None');applyAppearance();status('Stored image deleted.');}catch(e){status(e.message);}},g);
@@ -296,7 +297,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
       if(key==='notes'){const note=el('textarea',prefs.note,{'aria-label':'Notes','maxlength':'8000',placeholder:'A little space to think…','data-log-private':'true'});let noteTimer=null;
       note.oninput=()=>{clearTimeout(noteTimer);noteTimer=setTimeout(()=>{L('note edited');},2000);save('note',note.value);};widget.append(note);}
       if(key==='todo'){const form=el('form',null,{'data-log-private':'true'});const add=input('text','');add.placeholder='Add a task';add.setAttribute('aria-label','New task');form.append(add);const b=el('button',null,{type:'submit','aria-label':'Add task','data-log-label':'add task',class:'ws-add-plus'});b.append(el('i',null,{class:'fas fa-plus','aria-hidden':'true'}));form.append(b);form.onsubmit=e=>{e.preventDefault();if(add.value.trim()&&update('todos',l=>[...l,{text:add.value.trim(),done:false}])){L('task add');renderHome();}};widget.append(form);prefs.todos.forEach((t)=>{const text=t.text,done=t.done;const row=el('div',null,{class:'ws-row'}),check=input('checkbox','');check.checked=done;const span=el('span',text);span.id='ws-todo-'+Math.random().toString(36).slice(2,8);check.setAttribute('aria-labelledby',span.id);check.onchange=()=>{L('task toggle');update('todos',l=>l.map(v=>(v.text===text&&v.done===done)?{...v,done:check.checked}:v));};row.append(check,span);const del=button('Delete',()=>{L('task delete');update('todos',l=>l.filter(v=>!(v.text===text&&v.done===done)));renderHome();},row);del.setAttribute('data-log-label','delete task');widget.append(row);});}widgets.append(widget);
-    });const games=el('div',null,{id:'ws-games'});area.append(games);renderGames();tick();mountTiles(area,shortcuts,games);}
+    });const games=el('div',null,{id:'ws-games'});area.append(games);renderGames();tick();mountTiles(area,shortcuts,games);if(root.GraipLiquid)root.GraipLiquid.refresh();}
   // O1-29/36: on phones the widgets become a tile grid; each tile opens its widget in one sheet.
   function mountTiles(area,shortcuts,games){
     if(!root.GraipTileSheet)return;

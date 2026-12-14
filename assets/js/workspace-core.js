@@ -2,14 +2,14 @@
 (function (root) {
   'use strict';
   const variables = ['--bg','--bg-2','--bg-3','--bg-4','--bg-5','--border','--border-2','--border-3','--border-4','--text','--bright-text','--accent','--accent-2'];
-  const defaults = { theme:'midnight', collapsed:false, order:[], sleep:'Off', look:'Existing', accent:'#a78bfa', advanced:{}, glass:false, background:'None', backgroundColor:'#171225', snow:false, density:35, font:'', shortcuts:true, clock:true, todo:true, notes:true, pill:false, widgets:{}, bookmarks:[], todos:[], note:'', recents:[], presets:[], searchTemplate:'https://google.com/search?q=%s', hideAway:false, disguiseTitle:'Document', disguiseIcon:'https://docs.google.com/favicon.ico', masking:0, tourDone:false };
+  const defaults = { theme:'midnight', collapsed:false, order:[], sleep:'Off', look:'Existing', accent:'#a78bfa', advanced:{}, glass:false, liquid:false, background:'None', backgroundColor:'#171225', snow:false, density:35, font:'', shortcuts:true, clock:true, todo:true, notes:true, pill:false, widgets:{}, bookmarks:[], todos:[], note:'', recents:[], presets:[], searchTemplate:'https://google.com/search?q=%s', hideAway:false, disguiseTitle:'Document', disguiseIcon:'https://docs.google.com/favicon.ico', masking:0, tourDone:false };
   const engines = { Google:'https://google.com/search?q=%s', Bing:'https://bing.com/search?q=%s', DuckDuckGo:'https://duckduckgo.com/?q=%s', Brave:'https://search.brave.com/search?q=%s', Startpage:'https://www.startpage.com/sp/search?query=%s', Ecosia:'https://www.ecosia.org/search?q=%s', Wikipedia:'https://en.wikipedia.org/w/index.php?search=%s', Qwant:'https://www.qwant.com/?q=%s' };
   const color = x => typeof x === 'string' && /^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(x);
   const text = (x,n=200) => typeof x === 'string' && x.length <= n && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(x);
   function url(x) { try { return typeof x === 'string' && x.length <= 2048 && /^https?:$/.test(new URL(x).protocol); } catch (_) { return false; } }
   const icon = x => url(x) || (typeof x === 'string' && x.length < 12000 && /^data:image\/(png|jpeg|gif|webp|x-icon);base64,[a-z\d+/=]+$/i.test(x));
   const template = x => text(x,2048) && x.includes('%s') && url(x.replaceAll('%s','hello'));
-  const lookKeys = ['theme','look','accent','advanced','glass','background','backgroundColor','snow','density','font'];
+  const lookKeys = ['theme','look','accent','advanced','glass','liquid','background','backgroundColor','snow','density','font'];
   const GAME_ROOTS = ['/stores/', '/pages/'];
   // Resolve a play.html launch target the way play.html does: decode the
   // launch parameter once, then decide whether it is a safe URL. This closes
