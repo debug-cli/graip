@@ -177,8 +177,9 @@
         <br>
         <div class="searchathome">
             <i class="fas fa-search"></i>
-            <input id="homesearch" disabled autocomplete="off" style="margin-right: -3%;" type="text"
-                placeholder="search not ready yet!" />
+            <input id="homesearch" autocomplete="off" style="margin-right: -3%;" type="text"
+                placeholder="connecting…" aria-describedby="homesearch-note" />
+            <span id="homesearch-note" class="sr-only">Press Enter to search. A query sent before the proxy is ready runs as soon as it is.</span>
             <i style="margin-right: 1%; animation: rotationlmao .45s linear infinite forwards; transition: 0.2s;"
                 class="fas fa-spinner-third"></i>
         </div>
@@ -1067,6 +1068,19 @@
         }
     </script>
     <script>
+        // O1-38/Hark: search is ready when the workers are registered (not a fixed timer).
+        // A query entered earlier is queued in graipPendingSearch and runs here.
+        function markSearchReady() {
+            window.graipSearchReady = true
+            const spinner = document.querySelector(".fa-spinner-third")
+            if (spinner) { spinner.style.opacity = 0; spinner.style.pointerEvents = "none" }
+            const box = document.getElementById("homesearch")
+            if (box) box.placeholder = "search anything..."
+            const queued = window.graipPendingSearch
+            window.graipPendingSearch = null
+            if (queued) rSearch(queued)
+        }
+
         async function registerSW() {
             if ("serviceWorker" in navigator) {
                 await navigator.serviceWorker.register("/uv/sw.js").then(() => {
@@ -1099,12 +1113,7 @@
                     showToast("error", "Failed to register service worker", "fas fa-times-circle")
                 });
 
-                setTimeout(() => {
-                    document.querySelector(".fa-spinner-third").style.opacity = 0
-                    document.querySelector(".fa-spinner-third").style.pointerEvents = "none"
-                    document.querySelector("#homesearch").disabled = false
-                    document.querySelector("#homesearch").placeholder = "search anything..."
-                }, 1000)
+                markSearchReady()
             }
         }
 
@@ -1573,13 +1582,19 @@
             const homesearch = document.getElementById("homesearch");
 
             homesearch.addEventListener("keydown", (e) => {
-                console.log("askjdfaskhjlgdf")
-                if (e.key === "Enter") {
-                    rSearch(homesearch?.value.trim());
-                    console.log("rsearching")
+                if (e.key !== "Enter") return
+                const query = homesearch.value.trim()
+                if (!query) return
+                if (!window.graipSearchReady) {
+                    // Not ready yet: keep the query and say so, never a dead input.
+                    window.graipPendingSearch = query
+                    homesearch.placeholder = "connecting… your search will run"
+                    return
                 }
-                console.log("check")
+                rSearch(query)
             });
+            // Without service workers there is nothing to wait for.
+            if (!("serviceWorker" in navigator)) markSearchReady()
         })
     </script>
     <script defer>

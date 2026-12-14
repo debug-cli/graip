@@ -146,3 +146,13 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 @keyframes ws-backdrop-in{from{opacity:0}to{opacity:1}}
 /* O1-02: the Welcome title uses the same display face as the Home title. */
 .ws-dialog h2.ws-welcome-title{font-family:"Space Mono",ui-monospace,monospace}
+
+/* O1-07: the splash keeps its face but can draw emoji (color emoji fallbacks at the end). */
+#splash{font-family:"Space Mono",ui-monospace,monospace,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji"}
+/* O1-08: To-do add is a round plus button; the task input is a little smaller. */
+.ws-widget form{display:flex;align-items:center;gap:8px}
+.ws-widget form input[type=text]{padding:6px 10px;font-size:13px;min-width:0;flex:1 1 auto}
+.ws-add-plus{width:36px;height:36px;min-width:36px;margin:0;padding:0;border-radius:50%;display:inline-grid;place-items:center;font-size:14px}
+.ws-add-plus i{pointer-events:none}
+/* O1-28: on phones Keep playing sits above Bookmarks (games first in the column). */
+@media (max-width:699px){#ws-home{display:flex;flex-direction:column}#ws-games{order:-1}}

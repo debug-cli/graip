@@ -442,7 +442,7 @@ test('M4-2: log.js clicks inside data-log-private use (private) and never read i
 test('M4-2: workspace marks todo, notes, bookmarks as private with neutral labels',()=>{
   const js=read('assets/js/workspace.js');
   assert.ok(js.includes("'data-log-private':'true'"));
-  assert.ok(js.includes("data-log-label','add task'"));
+  assert.ok(js.includes("'data-log-label':'add task'"));
   assert.ok(js.includes("data-log-label','delete task'"));
   assert.ok(js.includes("data-log-label','remove bookmark'"));
   assert.ok(js.includes("data-log-label','delete preset'"));
