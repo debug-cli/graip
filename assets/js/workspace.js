@@ -217,7 +217,7 @@
   function currentLook(){const look=Object.fromEntries(C.lookKeys.map(k=>[k,prefs[k]]));try{const theme=root.localStorage.getItem('graip_theme')||'midnight';if(C.valid('theme',theme))look.theme=theme;}catch(_){}return look;}
   function renderSettings() {
     const sidebar=$('.settings-sidebar'), content=$('.settings-content-container'); if(!sidebar||!content)return;
-    const tab=el('button','Workspace',{class:'settings-section','data-target':'workspace'});tab.onclick=()=>openSettings('workspace');sidebar.append(tab);
+    const tab=el('button',null,{class:'settings-section','data-target':'workspace'});tab.append(el('i',null,{class:'far fa-sliders-h','aria-hidden':'true'}),' Workspace');tab.onclick=()=>openSettings('workspace');sidebar.append(tab);
     // Existing settings uses a static NodeList. This section is registered before the
     // new click handler and selected explicitly for compatibility with that code.
     const oldSwitch=root.switchSettingsPage;
@@ -239,7 +239,7 @@
     g.append(el('p','Images never enter backups or share codes. Imported Image mode needs an image already stored on this device.'));
     const snow=setting(g,'snow','Falling snow');snow.id='ws-snow-control';g.append(el('p','Snow is disabled by your system or graip reduced-motion preference.',{id:'ws-snow-note'}));setting(g,'density','Snow density');
     setting(g,'font','Google Fonts family name');
-    const fonts=el('div',null,{class:'ws-fonts'});g.append(fonts);['sfc','onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf'].forEach(f=>button(f,()=>{if(save('font',f)){L(f?'font set':'font clear',{font:f});applyAppearance();}},fonts));
+    const fonts=el('div',null,{class:'ws-fonts'});g.append(fonts);['sfc','onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf'].forEach(f=>button(f,()=>{if(save('font',f)){L(f?'font set':'font clear',{font:f});applyAppearance();}},fonts).setAttribute('aria-pressed',String((prefs.font||'sfc')===f)));
     g.append(el('p','Reduced Motion remains in General. Existing themes, colors and bundled fonts are unchanged. Select Existing palette mode to return to the theme selector.'));
     g=group('Appearance presets');
     button('Save current look',()=>{const box=dialog('Save current look');const name=field(box,'Preset name',input('text','My look'));button('Save',()=>{if(!name.value.trim())return;if(update('presets',l=>[...l,{name:name.value.trim().slice(0,60),look:currentLook()}].slice(-12))){L('preset save');box.close();renderPresets();}},box);},g);

@@ -17,6 +17,8 @@
         *, *::before, *::after { box-sizing: border-box; }
         html, body { min-height: 100%; margin: 0; background: transparent; color: var(--text); }
         body { overflow-x: hidden; font-family: Arial, sans-serif; }
+        /* O1-13: the "graip | movies" heading uses the same Space Mono as the Home title. */
+        h1 { font-family: "Space Mono", ui-monospace, monospace; }
         .movies-page { width: min(100%, 980px); min-height: 100vh; margin: 0 auto; padding: 30px 24px 32px; }
         .movies-page h1 { margin: 0 0 20px; color: var(--bright-text); text-align: center; font-size: clamp(26px, 5vw, 36px); font-weight: 600; }
         .movie-controls { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 20px; }
