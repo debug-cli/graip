@@ -236,7 +236,8 @@
       tile.addEventListener('click', () => openSheet(item, tile));
       grid.append(tile);
     });
-    area.prepend(grid);
+    const bar = area.querySelector('.ws-tiles-bar');
+    if (bar) bar.after(grid); else area.prepend(grid);
     area.classList.add('ws-tiles-mode');
   }
 

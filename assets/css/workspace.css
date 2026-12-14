@@ -206,3 +206,8 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 .backup-actions .backup-save { min-height:48px; padding:0 22px; font-size:15px; }
 .backup-actions .backup-secondary { min-height:40px; font-size:13px; opacity:.9; }
 .backup-actions button:disabled { opacity:.45; cursor:not-allowed; }
+/* O1-09: Edit button above the Home tiles and its small panel. */
+.ws-tiles-bar { display:flex; justify-content:flex-end; margin:0 0 8px; }
+.ws-tile-editor { display:grid; gap:10px; margin:6px 0 14px; }
+.ws-tile-editor .ws-field { min-height:44px; align-items:center; }
+.ws-tile-editor-actions { display:flex; gap:10px; flex-wrap:wrap; }

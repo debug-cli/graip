@@ -296,7 +296,7 @@
     // Workspace widgets follow it rather than changing the hero's anchor.
     let hero=$('#ws-hero');
     if(!hero){hero=el('div',null,{id:'ws-hero'});[...home.childNodes].filter(n=>n.id!=='ws-home').forEach(n=>hero.append(n));home.prepend(hero);}
-let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(area);}area.replaceChildren();const shortcuts=el('div',null,{class:'ws-home-shortcuts'});if(prefs.shortcuts){button('Bookmarks',bookmarks,shortcuts);if(host()!==root){button('Games',()=>openPage('games'),shortcuts);button('Apps',()=>openPage('apps'),shortcuts);}area.append(shortcuts);}const widgets=el('div',null,{class:'ws-widgets'});area.append(widgets);
+let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(area);}area.replaceChildren();const tilesBar=el('div',null,{class:'ws-tiles-bar'});button('Edit',tilesEditor,tilesBar);area.append(tilesBar);const shortcuts=el('div',null,{class:'ws-home-shortcuts'});if(prefs.shortcuts){button('Bookmarks',bookmarks,shortcuts);if(host()!==root){button('Games',()=>openPage('games'),shortcuts);button('Apps',()=>openPage('apps'),shortcuts);}area.append(shortcuts);}const widgets=el('div',null,{class:'ws-widgets'});area.append(widgets);
     ['clock','todo','notes'].forEach(key=>{if(!prefs[key])return;const widget=el('section',null,{class:'ws-widget',tabindex:'0','aria-label':key+' widget. Arrow keys move; Shift arrows resize.','data-log-private':'true','data-tile':key});const header=el('h3',key==='todo'?'To-do list':key[0].toUpperCase()+key.slice(1));widget.append(header);const state=prefs.widgets[key]||{};widget.style.width=(state.w||240)+'px';widget.style.height=(state.h||190)+'px';widget.style.transform='translate('+(state.x||0)+'px,'+(state.y||0)+'px)';
       const persist=(e)=>{if(e && e.target && e.target.closest('h3, input, textarea, button'))return;const old=prefs.widgets[key]||{};save('widgets',{...prefs.widgets,[key]:{...old,w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
       let drag;header.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();const old=prefs.widgets[key]||{};drag={x:e.clientX,y:e.clientY,ox:old.x||0,oy:old.y||0};header.setPointerCapture(e.pointerId);};header.onpointermove=e=>{if(!drag)return;const x=Math.max(0,Math.min(1500,drag.ox+e.clientX-drag.x)),y=Math.max(0,Math.min(1500,drag.oy+e.clientY-drag.y));widget.style.transform='translate('+x+'px,'+y+'px)';widget.dataset.x=x;widget.dataset.y=y;};header.onpointerup=()=>{if(!drag)return;const original=drag;drag=null;const moved=widget.dataset.x!==undefined||widget.dataset.y!==undefined;if(moved)L('widget move',{key});save('widgets',{...prefs.widgets,[key]:{...(prefs.widgets[key]||{}),x:widget.dataset.x===undefined?original.ox:Number(widget.dataset.x),y:widget.dataset.y===undefined?original.oy:Number(widget.dataset.y),w:Math.min(2000,widget.offsetWidth),h:Math.min(2000,widget.offsetHeight)}});};
@@ -306,6 +306,21 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
       note.oninput=()=>{clearTimeout(noteTimer);noteTimer=setTimeout(()=>{L('note edited');},2000);save('note',note.value);};widget.append(note);}
       if(key==='todo'){const form=el('form',null,{'data-log-private':'true'});const add=input('text','');add.placeholder='Add a task';add.setAttribute('aria-label','New task');form.append(add);const b=el('button',null,{type:'submit','aria-label':'Add task','data-log-label':'add task',class:'ws-add-plus'});b.append(el('i',null,{class:'fas fa-plus','aria-hidden':'true'}));form.append(b);form.onsubmit=e=>{e.preventDefault();if(add.value.trim()&&update('todos',l=>[...l,{text:add.value.trim(),done:false}])){L('task add');renderHome();}};widget.append(form);prefs.todos.forEach((t)=>{const text=t.text,done=t.done;const row=el('div',null,{class:'ws-row'}),check=input('checkbox','');check.checked=done;const span=el('span',text);span.id='ws-todo-'+Math.random().toString(36).slice(2,8);check.setAttribute('aria-labelledby',span.id);check.onchange=()=>{L('task toggle');update('todos',l=>l.map(v=>(v.text===text&&v.done===done)?{...v,done:check.checked}:v));};row.append(check,span);const del=button('Delete',()=>{L('task delete');update('todos',l=>l.filter(v=>!(v.text===text&&v.done===done)));renderHome();},row);del.setAttribute('data-log-label','delete task');widget.append(row);});}widgets.append(widget);
     });const games=el('div',null,{id:'ws-games'});area.append(games);renderGames();tick();mountTiles(area,shortcuts,games);if(root.GraipLiquid)root.GraipLiquid.refresh();}
+  // O1-09: the Edit panel shows and hides the Home tiles. It writes the same validated prefs as Settings.
+  function tilesEditor(){
+    const box=dialog('Home tiles');
+    const list=el('div',null,{class:'ws-tile-editor'});
+    const keys=[['shortcuts','Bookmarks'],['clock','Clock'],['todo','To-do'],['notes','Notes'],['pill','Top-center clock pill']];
+    const boxes={};
+    const setOne=(k,on)=>{boxes[k].checked=on;save(k,on);};
+    keys.forEach(([k,label])=>{const cb=input('checkbox','');cb.checked=!!prefs[k];cb.onchange=()=>{save(k,cb.checked);renderHome();L('tile toggle',{key:k,on:cb.checked});};boxes[k]=field(list,label,cb);});
+    box.append(list);
+    const row=el('div',null,{class:'ws-tile-editor-actions'});
+    button('Show all',()=>{keys.forEach(([k])=>setOne(k,true));renderHome();L('tiles show all');},row);
+    button('Hide all',()=>{keys.forEach(([k])=>setOne(k,false));renderHome();L('tiles hide all');},row);
+    box.append(row);
+    renderHome();
+  }
   // O1-29/36: on phones the widgets become a tile grid; each tile opens its widget in one sheet.
   function mountTiles(area,shortcuts,games){
     if(!root.GraipTileSheet)return;
