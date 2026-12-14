@@ -84,6 +84,7 @@
 
     // ----------------------------------------------------------------- gaming
     { key: "graip_gameStore", group: "gaming", label: "Game library", type: "token" },
+    { key: "graip_gameBubble", group: "gaming", label: "Game bubble position", type: "token", optional: true },
     { key: "graip_useOverlay", group: "gaming", label: "Game overlay", type: "bool" },
     { key: "graip_confirmLeave", group: "gaming", label: "Confirm before leaving", type: "bool" },
     { key: "graip_gamesFavorites", group: "gaming", label: "Favorite games", type: "jsonArray", optional: true },
