@@ -324,9 +324,11 @@
             }
             gameframe.focus()
             gameframe.onload = () => {
-                const doc = gameframe.contentDocument
-                if (!doc) return;
-                const head = doc.head
+                // O1-56: a cross-origin game document has no readable head. Guard
+                // every access instead of throwing from the load handler.
+                let doc = null, head = null;
+                try { doc = gameframe.contentDocument; head = doc && doc.head; } catch (_) { return; }
+                if (!doc || !head) return;
 
                 const script = doc.createElement("script");
                 script.textContent = `
@@ -463,8 +465,12 @@
             return weather.current_weather.temperature;
         }
 
+        // Weather is decorative: a blocked or offline lookup must not leave an
+        // unhandled promise rejection behind (O1-55).
         getTemp().then(t => {
             document.getElementById("temperature").textContent = Math.trunc((t * 1.8) + 32) + "°F";
+        }).catch(() => {
+            window.GraipLog && window.GraipLog.debug("games", "weather unavailable");
         });
 
         function getOSTime() {

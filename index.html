@@ -644,6 +644,15 @@
                 </div>
 
                 <div id="settings-updates" class="settings-page">
+                    <h2>What's New in v3 &ldquo;roots&rdquo;</h2>
+                    <ul class="update-cont">
+                        <li>Workspace: a command palette, sidebar order, bookmarks, presets and to-dos keep every open tab in step.</li>
+                        <li>Home and chat: a centered hero that stays put on Home, Glass panel controls, and a clearer footer.</li>
+                        <li>Games: a drawer for pinned games, mobile tiles, and fixes for game launch on every origin.</li>
+                        <li>Tools: a compact password generator, UUID copy spacing, and an inactive-tools panel that stays hidden.</li>
+                        <li>Logging: one shared debug log across frames, quieter repeated messages, and no typed text recorded.</li>
+                        <li>Settings: this version stamp, a Workspace icon, a visible selected font, and reduced-motion support.</li>
+                    </ul>
                     <h2>What's New in v2.1.0 &ldquo;juice&rdquo;</h2>
                     <p class="update-date">Introduced 2026-11-01.</p>
                     <p class="update-cont">
@@ -703,7 +712,7 @@
             </div>
 
             <p class="version-tag">graip <a href="https://github.com/debug-cli/cherri-vercel/releases/latest"
-                    target="_blank">v2.1.0 &ldquo;juice&rdquo;</a></p>
+                    target="_blank">v3 &ldquo;roots&rdquo;</a></p>
         </div>
     </div>
 
@@ -810,7 +819,7 @@
     <button id="reset-theme" onclick="resetTheme()">CLICK HERE TO RESET YOUR THEME!</button>
 
     <!-- site version -->
-    <graipattr version="s2.1.0"></graipattr>
+    <graipattr version="s3.0.0"></graipattr>
 
     <script src="/assets/js/dropdown.js"></script>
     <script>
@@ -1126,7 +1135,10 @@
                 setTimeout(() => {
                     document.querySelector("nav").style.opacity = "1"
                 }, 3)
-                homeContent.style.display = "block";
+                // O1-11: clear the inline value instead of forcing "block". The
+                // stylesheet owns Home layout (flex centering); "block" dropped the
+                // hero to the left edge after a Home click.
+                homeContent.style.display = "";
                 document.querySelector("#gohomeblock").style.display = "none"
             } else if (l === "vms") {
                 document.querySelector("nav").style.opacity = 0
@@ -1956,11 +1968,14 @@ window.graipStartFog && window.graipStartFog()
             } catch (error) {
                 userCountFailures++
                 if (el) el.textContent = "—"
-                window.GraipLog && window.GraipLog.debug("stats", "visitor counter unavailable", {
-                    attempt: userCountFailures,
-                    error: (error && error.message) || String(error),
-                })
-                if (userCountFailures >= 3) clearInterval(userCountTimer)
+                if (userCountFailures === 1) {
+                    window.GraipLog && window.GraipLog.debug("stats", "visitor counter unavailable", {
+                        attempt: userCountFailures,
+                        error: (error && error.message) || String(error),
+                    })
+                }
+                // O1-55: one quiet debug entry for the first failure, then stop polling.
+                if (userCountFailures >= 3 && userCountTimer) clearInterval(userCountTimer)
                 return null
             }
         }

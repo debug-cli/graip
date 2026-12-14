@@ -18,7 +18,7 @@
   "use strict";
 
   const VERSION = 1;
-  const APP_VERSION = "v2.1.0 \"juice\"";
+  const APP_VERSION = "v3 \"roots\"";
 
   const KEYS = {
     verbose: "graip_verboseLogs",
@@ -53,7 +53,7 @@
       if (event && event.data && event.data.kind === 'graip-log' && event.data.entry) {
         // B5-2: only the top-level shell stores broadcast entries, and only
         // from other instances. Assign a local seq so merge keys stay unique.
-        if (typeof global.top === 'undefined' || global.top === global) {
+        if (!isFrameWindow()) {
           if (event.data.from === state.instanceId) return;
           try {
             const entry = Object.assign({}, event.data.entry, { seq: ++state.seq, instance: event.data.from });
@@ -175,29 +175,65 @@
     }, 750);
   }
 
+  function byTime(a, b) {
+    return (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0) || (a.seq || 0) - (b.seq || 0);
+  }
+
+  /** True when this window is an iframe inside another document. */
+  function isFrameWindow() {
+    try { return typeof global.top !== "undefined" && global.top !== global; } catch (_) { return false; }
+  }
+
+  function readBuffer() {
+    const store = storage();
+    if (!store) return null;
+    try {
+      const raw = store.getItem(KEYS.buffer);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && Array.isArray(parsed.entries) ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * One global view of the log: every window and frame of this origin writes
+   * into the same buffer, so merge stored entries with this window's memory.
+   * Keys are instanceId:seq, so overlapping seq numbers never collide, and
+   * entries older than the last clear() are dropped.
+   */
+  function mergedEntries() {
+    const buffer = readBuffer();
+    const clearedAt = buffer && buffer.clearedAt ? String(buffer.clearedAt) : null;
+    const byKey = new Map();
+    const add = (e) => {
+      if (!e || typeof e.seq !== "number") return;
+      if (clearedAt && String(e.at) <= clearedAt) return;
+      byKey.set((e.instance || "?") + ":" + e.seq, e);
+    };
+    if (buffer) buffer.entries.forEach(add);
+    state.entries.forEach(add);
+    return Array.from(byKey.values()).sort(byTime);
+  }
+
   function persist() {
     const store = storage();
     if (!store) return;
     try {
-      const slice = state.entries.slice(-STORAGE_LIMIT).map((e) => Object.assign({}, e, { instance: e.instance || state.instanceId }));
-      const fresh = { version: VERSION, savedAt: now(), entries: slice };
-      // m5-6: merge by instanceId:seq so two shell tabs do not collide on
-      // overlapping seqs. Sort by timestamp so the order is honest.
-      let merged = fresh;
-      const raw = store.getItem(KEYS.buffer);
-      if (raw) {
-        try {
-          const prev = JSON.parse(raw);
-          if (prev && Array.isArray(prev.entries)) {
-            const byKey = new Map();
-            prev.entries.forEach((e) => { if (e && typeof e.seq === 'number') byKey.set((e.instance || '?') + ':' + e.seq, e); });
-            fresh.entries.forEach((e) => { if (e && typeof e.seq === 'number') byKey.set((e.instance || '?') + ':' + e.seq, e); });
-            const all = Array.from(byKey.values()).sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-STORAGE_LIMIT);
-            merged = { version: VERSION, savedAt: now(), entries: all };
-          }
-        } catch (_) { /* corrupted: use fresh */ }
-      }
-      store.setItem(KEYS.buffer, JSON.stringify(merged));
+      const memory = state.entries.slice(-STORAGE_LIMIT).map((e) => Object.assign({}, e, { instance: e.instance || state.instanceId }));
+      const prev = readBuffer();
+      const clearedAt = prev && prev.clearedAt ? String(prev.clearedAt) : null;
+      const byKey = new Map();
+      const add = (e) => {
+        if (!e || typeof e.seq !== "number") return;
+        if (clearedAt && String(e.at) <= clearedAt) return;
+        byKey.set((e.instance || "?") + ":" + e.seq, e);
+      };
+      if (prev) prev.entries.forEach(add);
+      memory.forEach(add);
+      const out = { version: VERSION, savedAt: now(), entries: Array.from(byKey.values()).sort(byTime).slice(-STORAGE_LIMIT) };
+      if (clearedAt) out.clearedAt = clearedAt;
+      store.setItem(KEYS.buffer, JSON.stringify(out));
     } catch (error) {
       // quota: drop the stored copy rather than break the page
       try {
@@ -218,7 +254,7 @@
       if (!parsed || !Array.isArray(parsed.entries)) return;
       // Keep the restored entries, but mark them so the current session's
       // timestamps stay honest.
-      state.entries = parsed.entries.slice(-STORAGE_LIMIT);
+      state.entries = parsed.entries.slice(-STORAGE_LIMIT).filter((e) => e && e.instance !== state.instanceId);
       state.seq = state.entries.reduce((max, entry) => Math.max(max, entry.seq || 0), 0);
     } catch (error) {
       /* corrupted buffer: start fresh */
@@ -268,6 +304,7 @@
         category: String(category || "app").slice(0, 40),
         message: String(message === undefined ? "" : message).slice(0, MAX_DATA_CHARS),
         page: global.location ? safeUrl(global.location.href) : "",
+        instance: state.instanceId,
       };
 
       if (data !== undefined) {
@@ -276,22 +313,24 @@
         entry.data = json && json.length > MAX_DATA_CHARS ? { truncated: true } : cleaned;
       }
 
-      // M4-5: frame pages forward to the top-level shell's log so the
-      // Debug export includes frame entries. Skip local persist when we
-      // are a frame, because the top instance owns storage.
-      const isFrame = typeof global.top !== 'undefined' && global.top !== global;
+      // Proxy noise: repeated "request proxied" for one host within a window
+      // becomes one entry with a count (O1-52).
+      if (!isFrameWindow() && coalesce(entry)) return entry;
+
+      // M4-5 / O1-53: frame pages hand their entries to the top-level shell,
+      // which owns storage. The entry keeps its own instance, seq and page.
+      const frame = isFrameWindow();
       let forwarded = false;
-      if (isFrame) {
+      if (frame) {
+        entry.frame = safeUrl(global.location.href);
         try {
-          if (global.top && global.top.GraipLog && global.top.GraipLog.log) {
-            const frameEntry = Object.assign({}, entry, { data: entry.data, frame: safeUrl(global.location.href) });
-            global.top.GraipLog.log(safeLevel, category, message, Object.assign({ frame: frameEntry.frame }, (data !== undefined ? { data: cleaned } : {})));
-            forwarded = true;
+          if (global.top && global.top.GraipLog && typeof global.top.GraipLog._ingest === "function") {
+            forwarded = global.top.GraipLog._ingest(entry) === true;
           }
         } catch (_) { /* cross-origin top: fall through */ }
-      }
-      if (!forwarded && isFrame && broadcastChannel) {
-        try { broadcastChannel.postMessage({ kind: 'graip-log', from: state.instanceId, entry: Object.assign({}, entry, { frame: safeUrl(global.location.href) }) }); forwarded = true; } catch (_) { /* ignore */ }
+        if (!forwarded && broadcastChannel) {
+          try { broadcastChannel.postMessage({ kind: "graip-log", from: state.instanceId, entry }); forwarded = true; } catch (_) { /* ignore */ }
+        }
       }
 
       if (!forwarded) {
@@ -301,14 +340,36 @@
         }
         mirror(safeLevel, entry.category, entry.message, entry.data);
         schedulePersist();
-      } else {
-        mirror(safeLevel, entry.category, entry.message, entry.data);
       }
       notify(entry);
       return entry;
     } catch (error) {
       return null;
     }
+  }
+
+  const COALESCE_MS = 5000;
+  const coalesced = new Map();
+
+  /**
+   * Fold repeated proxied-request reports for one host into a single entry
+   * with a running count. Returns true when the report was folded in.
+   */
+  function coalesce(entry) {
+    if (entry.category !== "proxy" || entry.message !== "request proxied") return false;
+    if (!entry.data || typeof entry.data.url !== "string") return false;
+    let host = entry.data.url;
+    try { host = new URL(entry.data.url).host; } catch (_) { /* keep raw */ }
+    const nowMs = Date.now();
+    const slot = coalesced.get(host);
+    if (slot && nowMs - slot.started < COALESCE_MS && slot.entry.data) {
+      slot.entry.data.count = (slot.entry.data.count || 1) + 1;
+      slot.entry.lastAt = entry.at;
+      schedulePersist();
+      return true;
+    }
+    coalesced.set(host, { started: nowMs, entry });
+    return false;
   }
 
   const api = {
@@ -331,13 +392,29 @@
     safeUrl,
 
     entries() {
-      return state.entries.slice();
+      return mergedEntries();
     },
 
-    /** Newest last; `limit` defaults to everything held in memory. */
+    /** Newest last; `limit` defaults to everything held in the merged log. */
     recent(limit) {
-      const slice = limit ? state.entries.slice(-limit) : state.entries.slice();
-      return slice;
+      const all = mergedEntries();
+      return limit ? all.slice(-limit) : all;
+    },
+
+    /**
+     * Internal: a frame hands over one entry it already built. Only the
+     * top-level shell stores entries; the entry keeps its own instance/seq.
+     */
+    _ingest(entry) {
+      if (isFrameWindow() || !entry || typeof entry !== "object") return false;
+      if (!shouldRecord(entry.level)) return false;
+      const copy = Object.assign({}, entry, { instance: entry.instance || state.instanceId });
+      state.entries.push(copy);
+      if (state.entries.length > MEMORY_LIMIT) state.entries.splice(0, state.entries.length - MEMORY_LIMIT);
+      mirror(copy.level, copy.category, copy.message, copy.data);
+      notify(copy);
+      schedulePersist();
+      return true;
     },
 
     subscribe(listener) {
@@ -396,8 +473,8 @@
         userAgent: global.navigator ? global.navigator.userAgent : "",
         language: global.navigator ? global.navigator.language : "",
         verbose: state.verbose,
-        entryCount: state.entries.length,
-        entries: state.entries,
+        entryCount: mergedEntries().length,
+        entries: mergedEntries(),
       };
     },
 
@@ -483,7 +560,9 @@
       const store = storage();
       if (store) {
         try {
-          store.setItem(KEYS.buffer, JSON.stringify({ version: VERSION, savedAt: now(), entries: [], clearedAt: now() }));
+          // One millisecond early, so the "log cleared" note itself survives the cutoff.
+          const stamp = new Date(Date.now() - 1).toISOString();
+          store.setItem(KEYS.buffer, JSON.stringify({ version: VERSION, savedAt: now(), entries: [], clearedAt: stamp }));
         } catch (error) {
           /* ignore */
         }
@@ -663,10 +742,13 @@
         originalConsole.error("[graip] log install failed:", error);
       }
 
-      log("info", "app", `debug log ready (verbose ${state.verbose ? "on" : "off"})`, {
-        entries: state.entries.length,
-        page: global.location ? safeUrl(global.location.href) : "",
-      });
+      // O1-54: one "ready" entry per session, from the top-level shell only.
+      if (!isFrameWindow()) {
+        log("info", "app", `debug log ready (verbose ${state.verbose ? "on" : "off"})`, {
+          entries: mergedEntries().length,
+          page: global.location ? safeUrl(global.location.href) : "",
+        });
+      }
     },
   };
 

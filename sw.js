@@ -42,7 +42,7 @@ self.addEventListener("activate", (event) => {
  * Bump SHELL_VERSION when the list or the shell's behaviour changes; activate
  * deletes every cache that does not match.
  */
-const SHELL_CACHE = "graip-shell-v13";
+const SHELL_CACHE = "graip-shell-v14";
 const SHELL_ASSETS = [
 	"/index.html",
 	"/newtab.html",
@@ -202,7 +202,10 @@ function flushLog() {
 
 	const entries = LOG_STATE.queue.splice(0, LOG_STATE.queue.length);
 	self.clients.matchAll({ includeUncontrolled: true, type: "window" }).then((clients) => {
+		// O1-54: only the top-level shell owns the debug log. Frames would
+		// otherwise each print and store the same report.
 		for (const client of clients) {
+			if (client.frameType && client.frameType !== "top-level") continue;
 			for (const entry of entries) {
 				client.postMessage({ $graip$log: entry });
 			}
@@ -226,7 +229,11 @@ self.addEventListener("message", (event) => {
 	const config = event.data && event.data.$graip$logConfig;
 	if (!config || typeof config !== "object") return;
 
+	const wasEnabled = LOG_STATE.enabled;
 	LOG_STATE.enabled = Boolean(config.verbose);
+	// Announce real changes only: every page asks on load, which used to
+	// repeat "logging enabled" once per window.
+	if (wasEnabled === LOG_STATE.enabled) return;
 	sendLog({
 		level: "info",
 		category: "sw",

@@ -260,17 +260,17 @@ test("the shell document head is well formed and does not load anything twice", 
   }
 });
 
-test("the release version is 2.1.0 \"juice\" everywhere it is written", () => {
+test("the release version is v3 \"roots\" everywhere the shell writes it", () => {
   const home = read("index.html");
 
   // one stamp drives the update toast, two places show it to a human
   assert.match(
     home,
-    /<graipattr version="s2\.1\.0"><\/graipattr>/,
-    "the site version stamp must be s2.1.0"
+    /<graipattr version="s3\.0\.0"><\/graipattr>/,
+    "the site version stamp must be s3.0.0"
   );
-  assert.match(home, /v2\.1\.0 (?:&ldquo;|“)juice(?:&rdquo;|”)<\/a>/, "the settings footer shows the release");
-  assert.match(home, /What's New in v2\.1\.0 (?:&ldquo;|“)juice(?:&rdquo;|”)/, "the Updates panel names it");
+  assert.match(home, /v3 (?:&ldquo;|“)roots(?:&rdquo;|”)<\/a>/, "the settings footer shows the release");
+  assert.match(home, /What's New in v3 (?:&ldquo;|“)roots(?:&rdquo;|”)/, "the Updates panel names it");
   assert.match(
     home,
     /<h2>What's New in v2\.1\.0 &ldquo;juice&rdquo;<\/h2>\s*<p class="update-date">Introduced 2026-11-01\.<\/p>/,
@@ -383,7 +383,7 @@ test("the release version is 2.1.0 \"juice\" everywhere it is written", () => {
 
   // the shell cache name carries the release so a new build retires the old one
   const worker = read("sw.js");
-  assert.match(worker, /const SHELL_CACHE = "graip-shell-v13";/);
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v14";/);
   assert.match(worker, /"\/assets\/img\/fav\.png"/);
   assert.match(worker, /"\/assets\/img\/fav\.svg"/);
   assert.match(worker, /"\/assets\/img\/fav\.png\?v=12"/);

@@ -248,7 +248,7 @@ test('m12-9: Custom cloak profile is last and dropdown preview uses saved title'
   assert.ok(dd.includes('localStorage.getItem("graip_cloakTitle") || preset.title'));
 });
 test('m12-11: shell cache advanced with the added assets',()=>{
-  assert.ok(read('sw.js').includes('const SHELL_CACHE = "graip-shell-v13";'));
+  assert.ok(read('sw.js').includes('const SHELL_CACHE = "graip-shell-v14";'));
 });
 test('m12-13: sub-pages create the Google Fonts link for non-bundled fonts',()=>{
   const js=read('assets/js/colors.js');
@@ -394,7 +394,7 @@ test('m3-8: MutationObserver is scoped to the relevant containers',()=>{
 });
 test('m3-9: AGENTS.md cache table matches SHELL_CACHE',()=>{
   const agents=read('AGENTS.md');
-  assert.ok(agents.includes('graip-shell-v13'));
+  assert.ok(agents.includes('graip-shell-v14'));
   assert.ok(!agents.includes('graip-shell-v12'));
 });
 test('m3-12: browser toolbar stays above Home content for the bookmark star',()=>{
@@ -585,8 +585,9 @@ test('B5-1: play.html uses path+search+hash for same-origin and guards contentDo
   const html=read('pages/play.html');
   assert.ok(html.includes('resolved.origin === window.location.origin'));
   assert.ok(html.includes('resolved.pathname + resolved.search + resolved.hash'));
-  assert.ok(html.includes('const doc = gameframe.contentDocument'));
-  assert.ok(html.includes('if (!doc) return;'));
+  // O1-56: contentDocument access is guarded (it can throw and can be null).
+  assert.ok(html.includes('doc = gameframe.contentDocument'));
+  assert.ok(html.includes('if (!doc || !head) return;'));
 });
 test('B5-2: top-level entries and forwarded frame entries both land in entries() and storage',async()=>{
   // Two vm contexts: top and frame. Frame's top is the top context.

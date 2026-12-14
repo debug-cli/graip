@@ -298,7 +298,7 @@ test("service worker precaches the new tools and solo game pages and scripts", (
   ]) {
     assert.ok(worker.includes(`"${asset}"`), `${asset} is missing from the offline shell list`);
   }
-  assert.match(worker, /const SHELL_CACHE = "graip-shell-v13";/, "retain PR #12's cache version while combining both asset lists");
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v14";/, "retain PR #12's cache version while combining both asset lists");
 });
 
 test("mobile navigation uses auto-flow instead of a fixed item count", () => {
@@ -315,9 +315,9 @@ test("mobile navigation uses auto-flow instead of a fixed item count", () => {
 test("offline cache documentation matches the active worker cache", () => {
   const worker = read("sw.js");
   const docs = read("AGENTS.md");
-  assert.match(worker, /const SHELL_CACHE = "graip-shell-v13"/);
-  assert.match(docs, /\\| `graip-shell-v13` \\| same-origin shell assets/);
-  assert.match(docs, /opens `graip-shell-v13`/);
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v14"/);
+  assert.match(docs, /\\| `graip-shell-v14` \\| same-origin shell assets/);
+  assert.match(docs, /opens `graip-shell-v14`/);
 });
 
 test("library_tiles_have_a_placeholder_when_the_thumbnail_fails", () => {
