@@ -173,3 +173,23 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 /* O1-39: icon-only controls (games drawer) have no pill background; text tabs keep theirs. */
 .games-drawer-controls button:has(> i:only-child){border-radius:10px;background:transparent;border-color:transparent}
 .games-drawer-controls button:has(> i:only-child):hover,.games-drawer-controls button:has(> i:only-child)[aria-selected="true"]{background:color-mix(in srgb,var(--bg-3) 60%,transparent);border-color:var(--border-3)}
+
+/* O1-29/36: mobile home tiles and the shared bottom sheet (below 700px only). */
+@media (max-width:699px) {
+  .ws-tile-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; box-sizing:border-box; width:100%; padding:12px; margin:0 0 16px; }
+  @media (max-width:379px) { .ws-tile-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  .ws-tile { position:relative; box-sizing:border-box; aspect-ratio:1 / 1; min-width:44px; min-height:44px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:8px 4px; margin:0; border-radius:18px; border:1px solid var(--border-3); background:var(--bg-3); color:var(--text); font:inherit; cursor:pointer; overflow:hidden; transition:transform var(--dur-xs,90ms) var(--ease-out,ease-out); -webkit-tap-highlight-color:transparent; }
+  .ws-tile:active { transform:scale(0.97); }
+  .ws-tile i { font-size:24px; line-height:1; pointer-events:none; }
+  .ws-tile-label { max-width:100%; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ws-tile:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  [data-tile-home][hidden] { display:none !important; }
+  #ws-tile-scrim { position:fixed; inset:0; z-index:9400; background:#000; opacity:0; }
+  #ws-tile-scrim[hidden], #ws-tile-sheet[hidden] { display:none; }
+  #ws-tile-sheet { position:fixed; left:0; right:0; bottom:0; height:70vh; height:70dvh; z-index:9500; box-sizing:border-box; display:flex; flex-direction:column; background:var(--bg); color:var(--text); border:1px solid var(--border-3); border-bottom:0; border-radius:24px 24px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); overflow:hidden; transform-origin:top left; }
+  #ws-tile-sheet > header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+  #ws-tile-sheet h2 { margin:0; font-size:18px; outline:none; }
+  .ws-tile-close { min-width:44px; min-height:44px; display:grid; place-items:center; border-radius:999px; border:1px solid var(--border-3); background:var(--bg-3); color:var(--bright-text); cursor:pointer; }
+  .ws-tile-body { flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; }
+  .ws-tile-body > .ws-widget { max-width:none; width:100%; min-height:0; box-sizing:border-box; }
+}
