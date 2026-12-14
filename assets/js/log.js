@@ -18,7 +18,7 @@
   "use strict";
 
   const VERSION = 1;
-  const APP_VERSION = "v3 \"roots\"";
+  const APP_VERSION = "v3 'roots'";
 
   const KEYS = {
     verbose: "graip_verboseLogs",
