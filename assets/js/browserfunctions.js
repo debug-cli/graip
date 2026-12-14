@@ -410,6 +410,9 @@ function newTab(initial) {
   const closebtn = tabElement.querySelector(".close-btn");
   closebtn.addEventListener("click", (e) => {
     e.stopPropagation();
+    // O1-40: a tab that is part of a split view offers to close one pane or both.
+    const partnerId = window.GraipTabs && window.GraipTabs.partnerOf ? window.GraipTabs.partnerOf(nTab.id) : null;
+    if (partnerId !== null) { window.GraipTabs.splitMenu(nTab.id, partnerId); return; }
     closeTab(nTab.id);
   });
 
@@ -1304,6 +1307,7 @@ window.addEventListener("pagehide", () => {
     } else if (line) line.remove();
     document.querySelectorAll('.viewframe.ws-split').forEach(f => { f.classList.remove('ws-split'); ['left','width'].forEach(p => f.style.removeProperty(p)); });
     if (divider) { divider.remove(); divider = null; }
+    clearSplitTabs();
     if (!split || bTabs.length < 2) return;
     if (partner === aTab || !bTabs.some(t => t.id === partner)) partner = bTabs.find(t => t.id !== aTab).id;
     const second = bTabs.find(t => t.id === partner);
@@ -1315,6 +1319,7 @@ window.addEventListener("pagehide", () => {
     const left = frameFor(aTab), right = frameFor(partner);
     if (!left || !right) return;
     left.classList.add('ws-split'); right.classList.add('ws-split');
+    combineTabs(aTab, partner);
     left.style.left = '0'; left.style.width = `calc(${ratio}% - 4px)`;
     right.style.left = `calc(${ratio}% + 4px)`; right.style.width = `calc(${100-ratio}% - 4px)`;
     divider = document.createElement('div'); divider.id = 'ws-divider'; divider.tabIndex=0;
@@ -1326,7 +1331,78 @@ window.addEventListener("pagehide", () => {
     divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();graipLog.a('divider resize',{});position(ratio+(e.key==='ArrowLeft'?-2:2));}};
     document.body.appendChild(divider);
   }
-  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), refresh, exitSplit:()=>{split=false;refresh();graipLog.a('split off',{});}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();graipLog.a(split?'split on':'split off',{});}, stripSettingsParams };
+  // O1-40: the strip shows one combined tab for a split view. The partner's own tab is hidden, not removed.
+  function clearSplitTabs() {
+    document.querySelectorAll('.tab.ws-split-tab').forEach(tab => {
+      tab.classList.remove('ws-split-tab');
+      tab.querySelectorAll('.ws-split-part').forEach(node => node.remove());
+      const menu = tab.querySelector('.ws-split-menu');
+      if (menu) menu.remove();
+    });
+    document.querySelectorAll('.tab[data-split-hidden]').forEach(tab => { tab.hidden = false; delete tab.dataset.splitHidden; });
+    document.querySelectorAll('.ws-split-menu').forEach(menu => menu.remove());
+  }
+  function combineTabs(leftId, rightId) {
+    const leftTab = document.querySelector(`.tab[data-tab-id="${leftId}"]`);
+    const rightTab = document.querySelector(`.tab[data-tab-id="${rightId}"]`);
+    if (!leftTab || !rightTab) return;
+    const leftTitle = (bTabs.find(t => t.id === leftId) || {}).title || 'New Tab';
+    const rightTitle = (bTabs.find(t => t.id === rightId) || {}).title || 'New Tab';
+    const label = leftTab.querySelector('span');
+    if (label) label.textContent = leftTitle;
+    const divider = document.createElement('span');
+    divider.className = 'ws-split-part ws-split-divider';
+    divider.setAttribute('aria-hidden', 'true');
+    divider.textContent = '|';
+    const other = document.createElement('span');
+    other.className = 'ws-split-part';
+    other.textContent = rightTitle;
+    if (label) { label.after(divider); divider.after(other); }
+    leftTab.classList.add('ws-split-tab');
+    rightTab.hidden = true;
+    rightTab.dataset.splitHidden = '1';
+  }
+  function partnerOf(id) {
+    return split && id === aTab && partner !== null && bTabs.some(t => t.id === partner) ? partner : null;
+  }
+  // Close one pane or both. Keyboard reachable; Escape or a choice removes it.
+  function splitMenu(leftId, rightId) {
+    const tab = document.querySelector(`.tab[data-tab-id="${leftId}"]`);
+    if (!tab) return;
+    const open = document.querySelector('.ws-split-menu');
+    if (open) { open.remove(); return; }
+    const menu = document.createElement('div');
+    menu.className = 'ws-split-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Close split view');
+    const finish = (fn) => { menu.remove(); document.removeEventListener('keydown', onKey, true); fn(); };
+    const items = [
+      ['Close left tab', () => { exitSplit(); closeTab(leftId); }],
+      ['Close right tab', () => { exitSplit(); closeTab(rightId); }],
+      ['Close both', () => { exitSplit(); newTab(); closeTab(leftId); closeTab(rightId); }],
+      ['Keep split', () => {}],
+    ];
+    items.forEach(([text, action]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.textContent = text;
+      b.addEventListener('click', (e) => { e.stopPropagation(); finish(action); });
+      menu.append(b);
+    });
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); finish(() => {}); } };
+    document.addEventListener('keydown', onKey, true);
+    // Outside the tab strip, so the strip's overflow cannot clip it.
+    const rect = tab.getBoundingClientRect();
+    menu.style.position = 'fixed';
+    menu.style.left = `${Math.max(8, rect.left)}px`;
+    menu.style.top = `${rect.bottom + 6}px`;
+    document.body.append(menu);
+    const first = menu.querySelector('button');
+    if (first) first.focus();
+  }
+  function exitSplit() { split = false; refresh(); }
+  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), partnerOf, splitMenu, refresh, exitSplit:()=>{split=false;refresh();graipLog.a('split off',{});}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();graipLog.a(split?'split on':'split off',{});}, stripSettingsParams };
   global.addEventListener('keydown',e=>{
     if (!(e.ctrlKey||e.metaKey) || !/^[1-9]$/.test(e.key)) return;
     if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;

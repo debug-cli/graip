@@ -211,3 +211,23 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 .ws-tile-editor { display:grid; gap:10px; margin:6px 0 14px; }
 .ws-tile-editor .ws-field { min-height:44px; align-items:center; }
 .ws-tile-editor-actions { display:flex; gap:10px; flex-wrap:wrap; }
+
+/* O1-40: a split view is one combined tab with a divider between the two titles. */
+.tab.ws-split-tab { position: relative; }
+.tab .ws-split-part { white-space: nowrap; }
+.tab .ws-split-divider { opacity: 0.6; margin: 0 6px; }
+.ws-split-menu {
+  position: fixed; z-index: 2147483000; display: grid; gap: 4px; min-width: 200px; padding: 6px;
+  border-radius: 14px; background: var(--bg-2, #1b1b26); color: var(--text, #fff);
+  border: 1px solid color-mix(in srgb, var(--text, #fff) 14%, transparent);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.3);
+}
+.ws-split-menu button {
+  min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; color: inherit;
+  background: transparent; border: 0; border-radius: 10px; cursor: pointer;
+}
+.ws-split-menu button:hover, .ws-split-menu button:focus-visible {
+  background: color-mix(in srgb, var(--accent, #a78bfa) 18%, transparent);
+  outline: 2px solid var(--accent, #a78bfa); outline-offset: -2px;
+}
+

@@ -1104,6 +1104,8 @@
 
         async function registerSW() {
             if ("serviceWorker" in navigator) {
+                // Search is enabled only after both workers have been tried (finally), never by a timer.
+                try {
                 await navigator.serviceWorker.register("/uv/sw.js").then(() => {
                     console.log(
                         "%cgraip" + "%c UV sw registered!",
@@ -1134,7 +1136,9 @@
                     showToast("error", "Failed to register service worker", "fas fa-times-circle")
                 });
 
-                markSearchReady()
+                } finally {
+                    markSearchReady()
+                }
             }
         }
 
