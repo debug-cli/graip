@@ -47,6 +47,7 @@
     <script src="/assets/js/workspace.js" defer></script>
     <link rel="stylesheet" href="/assets/css/workspace.css">
     <link rel="stylesheet" href="/assets/css/liquid-glass.css">
+    <script src="/assets/js/assistant-chats.js" defer></script>
     <script src="/assets/js/settings-io.js" defer></script>
     <script src="/homework/english.bundle.js"></script>
     <script src="/assets/js/proxy-errors.js"></script>
@@ -517,11 +518,11 @@
                         <button class="button backup-secondary" type="button" id="backup-copy" onclick="GraipSettingsUiCopy(this)">
                             Copy to clipboard
                         </button>
-                        <button class="button backup-secondary" type="button" id="backup-chats" disabled aria-describedby="backup-chats-note">
+                        <button class="button backup-secondary" type="button" id="backup-chats" onclick="GraipSettingsUiChats()" aria-describedby="backup-chats-note">
                             Export chats
                         </button>
                     </div>
-                    <p class="hint" id="backup-chats-note">Assistant chats are not saved on this device yet, so there is nothing to export.</p>
+                    <p class="hint" id="backup-chats-note">Saves only the assistant chats kept on this device. Chats never leave it unless you save the file.</p>
 
                     <h3>Restore from a file</h3>
                     <input id="settings-import-file" type="file" accept="application/json,.json" hidden>

@@ -23,6 +23,7 @@
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
     <script src="/assets/js/log.js"></script>
+    <script src="/assets/js/assistant-chats.js"></script>
     <script src="/assets/js/cloak.js"></script>
     <link rel="stylesheet" href="/assets/css/mobile.css">
     <link rel="manifest" href="/manifest.json">
@@ -276,6 +277,91 @@
             width: 6px;
             border-radius: 3842px;
         }
+
+        /* O1-16: chats drawer. Motion tokens match the :root block in workspace.css. */
+        :root {
+            --dur-xs: 90ms; --dur-s: 160ms; --dur-m: 240ms; --dur-l: 360ms;
+            --ease-out: cubic-bezier(0.2, 0, 0, 1);
+            --ease-in: cubic-bezier(0.3, 0, 0.8, 0.15);
+        }
+        /* The page's global button rule sets bottom and relative position; reset them here. */
+        .chat-toggle, .chat-panel button {
+            bottom: auto; left: 0; position: static;
+        }
+        .chat-toggle {
+            position: fixed; top: 14px; left: 14px; z-index: 60;
+            display: inline-flex; align-items: center; gap: 8px;
+            min-height: 44px; padding: 0 14px; margin: 0;
+            font-size: 15px; font-weight: 600; color: white; border-radius: 14px;
+            background: color-mix(in srgb, var(--bg-2) 60%, transparent 40%);
+        }
+        .chat-toggle[aria-expanded="true"] { opacity: 0.75; }
+        .chat-scrim {
+            position: fixed; inset: 0; z-index: 55;
+            background: rgba(0, 0, 0, 0.35); opacity: 0; visibility: hidden;
+        }
+        .chat-scrim.open { opacity: 1; visibility: visible; }
+        .chat-panel {
+            position: fixed; top: 0; bottom: 0; left: 0; z-index: 58;
+            width: min(320px, 86vw); box-sizing: border-box;
+            display: flex; flex-direction: column; gap: 10px;
+            padding: calc(env(safe-area-inset-top, 0px) + 64px) 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
+            background: color-mix(in srgb, var(--bg) 92%, transparent 8%);
+            backdrop-filter: blur(14px);
+            border-right: 2px solid color-mix(in srgb, var(--bg-2) 80%, transparent 20%);
+            visibility: hidden; opacity: 0; transform: translateX(-14px);
+        }
+        .chat-panel.open { visibility: visible; opacity: 1; transform: none; }
+        .chat-panel .chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .chat-panel .chat-head h2 { font-size: 16px; margin: 0; color: white; }
+        .chat-panel .chat-new, .chat-panel .chat-archive-toggle {
+            min-height: 44px; margin: 0; padding: 8px 12px; font-size: 15px;
+            display: inline-flex; align-items: center; gap: 8px; border-radius: 14px;
+        }
+        .chat-panel .chat-archive-toggle.is-on { opacity: 0.7; }
+        .chat-list-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+        .chat-panel .chat-list {
+            list-style: none; margin: 0; padding: 0;
+            display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0;
+        }
+        .chat-blur {
+            position: absolute; inset: 0; pointer-events: none; opacity: 0;
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        }
+        .chat-panel .chat-row { display: flex; align-items: center; gap: 4px; }
+        .chat-panel .chat-item {
+            flex: 1 1 auto; min-width: 0; min-height: 44px; margin: 0; padding: 8px 12px;
+            font-size: 15px; font-weight: 500; text-align: left; border-radius: 12px;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .chat-panel .chat-item[aria-current="true"] {
+            background: color-mix(in srgb, var(--accent) 22%, transparent 78%);
+        }
+        .chat-panel .chat-act {
+            flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: 0; padding: 0;
+            font-size: 18px; border-radius: 12px; display: grid; place-items: center;
+        }
+        .chat-panel .chat-rename {
+            flex: 1 1 auto; width: auto; min-width: 0; box-sizing: border-box;
+            min-height: 44px; margin: 0; padding: 8px 12px; font-size: 15px; border-radius: 12px;
+        }
+        .chat-panel .chat-empty { font-size: 14px; opacity: 0.7; padding: 8px 4px; }
+        .chat-panel .chat-foot { margin-top: auto; }
+        /* Reduced Motion kill switch (O1-06): same declarations as workspace.css. */
+        html.reduce-motion, html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+            animation-duration: .01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: .01ms !important;
+            scroll-behavior: auto !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
     </style>
     <br><br><br><br>
 
@@ -289,8 +375,31 @@
         </button>
     </div>
 
-    <div class="messages-container">
+    <div class="messages-container" data-log-private>
     </div>
+
+    <button type="button" class="chat-toggle" id="chat-toggle" aria-expanded="false" aria-controls="chat-panel" data-log-label="toggle chats">
+        <i class="ri-layout-left-line" aria-hidden="true"></i>
+        <span>Chats</span>
+    </button>
+    <div class="chat-scrim" id="chat-scrim"></div>
+    <aside class="chat-panel" id="chat-panel" aria-label="Chats">
+        <div class="chat-head">
+            <h2>Chats</h2>
+            <button type="button" class="chat-new" id="chat-new" data-log-label="new chat">
+                <i class="ri-add-line" aria-hidden="true"></i><span>New chat</span>
+            </button>
+        </div>
+        <div class="chat-list-wrap">
+            <div class="chat-list" id="chat-list" role="list" data-log-private></div>
+            <div class="chat-blur" id="chat-blur" aria-hidden="true"></div>
+        </div>
+        <div class="chat-foot">
+            <button type="button" class="chat-archive-toggle" id="chat-archive-toggle" aria-pressed="false" data-log-label="show archived">
+                <i class="ri-archive-line" aria-hidden="true"></i><span>Archived</span>
+            </button>
+        </div>
+    </aside>
 
     <div id="particles-container"></div>
 
@@ -325,7 +434,7 @@
     </div>
     <script src="/assets/js/cursor.js"></script>
     <script>
-        const input = document.querySelector("input");
+        const input = document.querySelector(".assist-bar input");
         const placeholders = [
             "What's 2 + 2?",
             "How do I make a steak?",
@@ -386,54 +495,256 @@
             step();
         }
 
-        async function askAi(prompt, type) {
-            let endpoint;
-            if (type === "text") {
-                endpoint = "https://text.pollinations.ai/";
+        // ---- O1-16 / O1-17: chats. The model (assistant-chats.js) logs only neutral labels.
+        const chats = GraipAssistantChats.create({
+            storage: window.localStorage,
+            log: (label, data) => { if (window.GraipLog) GraipLog.action("assistant", label, data); },
+        });
+        const cont = document.querySelector(".messages-container");
+        const listEl = document.getElementById("chat-list");
+        const panel = document.getElementById("chat-panel");
+        const scrim = document.getElementById("chat-scrim");
+        const toggleBtn = document.getElementById("chat-toggle");
+        const archiveBtn = document.getElementById("chat-archive-toggle");
+        const blurLayer = document.getElementById("chat-blur");
+        const newBtn = document.getElementById("chat-new");
+        let showArchived = false;
+        let panelAnim = null;
+        let viewAnim = null;
+
+        function reduceMotion() {
+            return document.documentElement.classList.contains("reduce-motion")
+                || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        }
+        function token(name, fallback) {
+            const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+            return Number.isFinite(value) ? value : fallback;
+        }
+        function curve(name, fallback) {
+            return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+        }
+
+        function panelOpen() { return panel.classList.contains("open"); }
+
+        // Interruptible: a new open or close starts from the current visual state.
+        function setPanel(open) {
+            if (panelOpen() === open && (!panelAnim || open)) return;
+            toggleBtn.setAttribute("aria-expanded", String(open));
+            if (open) { panel.classList.add("open"); scrim.classList.add("open"); }
+            if (reduceMotion()) {
+                if (panelAnim) { panelAnim.cancel(); panelAnim = null; }
+                if (!open) { panel.classList.remove("open"); scrim.classList.remove("open"); }
             } else {
-                endpoint = "https://image.pollinations.ai/prompt/";
+                const cs = getComputedStyle(panel);
+                const from = { transform: cs.transform, opacity: cs.opacity };
+                const away = { transform: "translateX(-14px)", opacity: "0" };
+                const rest = { transform: "none", opacity: "1" };
+                if (panelAnim) panelAnim.cancel();
+                const anim = panel.animate(open ? [from, rest] : [from, away], {
+                    duration: open ? token("--dur-m", 240) : Math.round(token("--dur-m", 240) * 0.7),
+                    easing: open ? curve("--ease-out", "cubic-bezier(0.2,0,0,1)") : curve("--ease-in", "cubic-bezier(0.3,0,0.8,0.15)"),
+                    fill: "forwards",
+                });
+                panelAnim = anim;
+                anim.onfinish = () => {
+                    anim.cancel();
+                    if (panelAnim === anim) panelAnim = null;
+                    if (!open) { panel.classList.remove("open"); scrim.classList.remove("open"); }
+                };
             }
+            if (open) setTimeout(() => newBtn.focus({ preventScroll: true }), 0);
+            else toggleBtn.focus({ preventScroll: true });
+        }
+
+        function iconButton(icon, label, logLabel) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "chat-act";
+            b.setAttribute("aria-label", label);
+            b.title = label;
+            b.dataset.logLabel = logLabel;
+            const i = document.createElement("i");
+            i.className = icon;
+            i.setAttribute("aria-hidden", "true");
+            b.append(i);
+            return b;
+        }
+
+        function bubble(message) {
+            const div = document.createElement("div");
+            if (message.role === "user") {
+                div.classList.add("my-message");
+                div.textContent = message.text;
+                return div;
+            }
+            div.classList.add("ai-message");
+            if (message.kind === "image") {
+                const img = document.createElement("img");
+                img.src = message.src;
+                img.alt = message.text || "Generated image";
+                img.style.maxWidth = "100%";
+                img.style.borderRadius = "25px";
+                div.append(img);
+            } else {
+                renderContent(div, message.text);
+            }
+            return div;
+        }
+
+        function renderActive() {
+            cont.replaceChildren();
+            const id = chats.activeId();
+            if (id) chats.messages(id).forEach((message) => cont.append(bubble(message)));
+            cont.scrollTop = cont.scrollHeight;
+        }
+
+        function startRename(li, chat) {
+            const field = document.createElement("input");
+            field.type = "text";
+            field.maxLength = 60;
+            field.value = chat.title;
+            field.className = "chat-rename";
+            field.setAttribute("aria-label", "Chat title");
+            field.setAttribute("data-log-private", "");
+            li.querySelector(".chat-item").replaceWith(field);
+            field.focus();
+            field.select();
+            let finished = false;
+            const finish = (commit) => {
+                if (finished) return;
+                finished = true;
+                if (commit) chats.rename(chat.id, field.value);
+                renderList();
+            };
+            field.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") { event.preventDefault(); finish(true); }
+                else if (event.key === "Escape") { event.preventDefault(); finish(false); }
+            });
+            field.addEventListener("blur", () => finish(true));
+        }
+
+        function renderList() {
+            const active = chats.activeId();
+            const items = chats.list(showArchived);
+            listEl.replaceChildren();
+            if (!items.length) {
+                const empty = document.createElement("div");
+                empty.setAttribute("role", "note");
+                empty.className = "chat-empty";
+                empty.textContent = showArchived ? "No archived chats." : "No chats yet. Ask something to start one.";
+                listEl.append(empty);
+                return;
+            }
+            items.forEach((chat) => {
+                const li = document.createElement("div");
+                li.className = "chat-row";
+                li.setAttribute("role", "listitem");
+                const open = document.createElement("button");
+                open.type = "button";
+                open.className = "chat-item";
+                open.textContent = chat.title;
+                open.dataset.logLabel = "open chat";
+                open.setAttribute("aria-current", chat.id === active ? "true" : "false");
+                open.addEventListener("click", () => {
+                    chats.select(chat.id);
+                    renderActive();
+                    renderList();
+                    setPanel(false);
+                });
+                const rename = iconButton("ri-pencil-line", "Rename chat", "rename chat");
+                rename.addEventListener("click", () => startRename(li, chat));
+                const archive = showArchived
+                    ? iconButton("ri-inbox-unarchive-line", "Restore chat", "restore chat")
+                    : iconButton("ri-archive-line", "Archive chat", "archive chat");
+                archive.addEventListener("click", () => {
+                    chats.setArchived(chat.id, !showArchived);
+                    renderActive();
+                    renderList();
+                });
+                li.append(open, rename, archive);
+                listEl.append(li);
+            });
+        }
+
+        // Archived view: the list cross-fades behind a blur layer. Only opacity animates.
+        function setView(archived) {
+            showArchived = archived;
+            archiveBtn.setAttribute("aria-pressed", String(archived));
+            archiveBtn.classList.toggle("is-on", archived);
+            if (reduceMotion()) { renderList(); return; }
+            if (viewAnim) viewAnim.cancel();
+            const easing = curve("--ease-out", "cubic-bezier(0.2,0,0,1)");
+            const up = blurLayer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: token("--dur-s", 160), easing, fill: "forwards" });
+            viewAnim = up;
+            up.onfinish = () => {
+                renderList();
+                const down = blurLayer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: token("--dur-m", 240), easing, fill: "forwards" });
+                viewAnim = down;
+                down.onfinish = () => { down.cancel(); if (viewAnim === down) viewAnim = null; };
+            };
+        }
+
+        newBtn.addEventListener("click", () => {
+            chats.newChat();
+            renderActive();
+            if (showArchived) setView(false); else renderList();
+            setPanel(false);
+        });
+        archiveBtn.addEventListener("click", () => setView(!showArchived));
+        toggleBtn.addEventListener("click", () => setPanel(!panelOpen()));
+        scrim.addEventListener("click", () => setPanel(false));
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && panelOpen()) setPanel(false);
+        });
+
+        async function askAi(prompt, type) {
+            const chatId = chats.send(prompt, type);
+            if (!chatId) return;
+            renderActive();
+            renderList();
+
             const text = encodeURIComponent(prompt.trim());
-
-            const cont = document.querySelector(".messages-container");
-
-            const myMessage = document.createElement("div");
-            myMessage.classList.add("my-message");
-            myMessage.textContent = prompt;
-            cont.append(myMessage);
+            const endpoint = type === "text" ? "https://text.pollinations.ai/" : "https://image.pollinations.ai/prompt/";
 
             const div = document.createElement("div");
             div.classList.add("ai-message");
-            cont.append(div);
             div.innerHTML = `<svg viewBox="25 25 50 50" class="loading">
                 <circle r="20" cy="50" cx="50"></circle>
             </svg>`;
-
+            cont.append(div);
             cont.scrollTop = cont.scrollHeight;
 
-            const res = await fetch(endpoint + text);
-            if (!res.ok) {
-                div.innerHTML = "Error: There was a problem with the AI.";
-                return;
+            let reply = { role: "ai", kind: "text", text: "Error: There was a problem with the AI." };
+            let streamed = false;
+            try {
+                const res = await fetch(endpoint + text);
+                if (res.ok) {
+                    if (type === "text") {
+                        reply = { role: "ai", kind: "text", text: await res.text() };
+                        streamed = true;
+                    } else {
+                        reply = { role: "ai", kind: "image", src: endpoint + text, text: prompt.trim() };
+                    }
+                }
+            } catch (_) {
+                // A network failure keeps the error reply.
             }
 
-            if (responseType === "text") {
-                const data = await res.text();
-
+            // The reply is stored in the chat it was asked from, even if another chat is open now.
+            chats.reply(chatId, reply);
+            renderList();
+            if (chats.activeId() !== chatId) return;
+            if (streamed) {
                 div.innerHTML = ``;
-                anim(div, data, 10);
+                anim(div, reply.text, 10);
             } else {
-                const img = document.createElement("img");
-                img.src = endpoint + text;
-                img.alt = prompt;
-                img.style.maxWidth = "100%";
-                img.style.borderRadius = "25px";
-                div.innerHTML = ``;
-                div.append(img);
+                div.replaceWith(bubble(reply));
             }
-
             cont.scrollTop = cont.scrollHeight;
         }
+
+        renderActive();
+        renderList();
 
         let responseType = "text";
 

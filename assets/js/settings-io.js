@@ -46,7 +46,7 @@
   const WISP_KEYS = ["graip_wispUrlSelected", "graip_wispUrlCustom"];
   const WISP_STATE_KEYS = ["graip_wispUrl", "graip_wispUrlFallback", "graip_wispUrlVerifiedAt"];
 
-  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum", "workspace", "jsonArray", "number"];
+  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum", "workspace", "jsonArray", "number", "chats"];
 
   /**
    * Every setting the site owns, grouped the way the Settings sidebar is.
@@ -91,6 +91,10 @@
     { key: "graip_mines_best_beginner", group: "gaming", label: "Minesweeper beginner best", type: "number", optional: true },
     { key: "graip_mines_best_intermediate", group: "gaming", label: "Minesweeper intermediate best", type: "number", optional: true },
     { key: "graip_mines_best_expert", group: "gaming", label: "Minesweeper expert best", type: "number", optional: true },
+
+    // ------------------------------------------------------------- assistant
+    // O1-16/18: local assistant chats. Validated by assistant-chats.js when it is loaded.
+    { key: "graip_assistantChats", group: "assistant", label: "Assistant chats", type: "chats", optional: true },
 
     // ---------------------------------------------------------------- logging
     { key: "graip_verboseLogs", group: "logging", label: "Verbose logging", type: "bool", trueValue: "on", falseValue: "off" },
@@ -225,6 +229,13 @@
       } catch (_) { return { ok: false, reason: "invalid workspace JSON" }; }
     }
 
+    if (entry.type === "chats") {
+      const model = global.GraipAssistantChats ? global.GraipAssistantChats.validate(raw) : null;
+      if (!model) return { ok: false, reason: "expected a saved chat list" };
+      const encoded = JSON.stringify(model);
+      return encoded.length <= 1500000 ? { ok: true, value: encoded } : { ok: false, reason: "chat list is too large" };
+    }
+
     if (entry.type === "jsonArray") {
       let value;
       try { value = Array.isArray(raw) ? raw : JSON.parse(String(raw)); }
@@ -309,6 +320,7 @@
     cloaking: "Cloaking and panic",
     proxy: "Proxy and search",
     gaming: "Games",
+    assistant: "Assistant chats",
     logging: "Debug logging",
   };
   // The categories in schema order, so the panel and the file agree.
@@ -606,9 +618,9 @@
   }
 
   /** Download the current config as a .json file. */
-  function download(only) {
+  function download(only, fileName) {
     const body = exportJSON(undefined, only);
-    const name = `graip-settings-${stamp()}.json`;
+    const name = fileName || `graip-settings-${stamp()}.json`;
     const doc = global.document;
 
     if (!doc || !global.Blob || !global.URL || !global.URL.createObjectURL) {
@@ -814,6 +826,15 @@
     const boxes = [...doc.querySelectorAll("[data-backup-group]")];
     return boxes.filter((box) => box.checked).map((box) => box.getAttribute("data-backup-group"));
   }
+  // Chats that hold at least one message, read from storage. 0 when unavailable.
+  function readChatCount() {
+    try {
+      const model = global.GraipAssistantChats.validate(global.localStorage.getItem("graip_assistantChats"));
+      return model ? model.chats.filter((chat) => chat.messages.length > 0).length : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
   function bindCategories(doc) {
     const list = doc.getElementById("backup-categories");
     const save = doc.getElementById("backup-save");
@@ -853,6 +874,12 @@
       const chosen = selectedGroups(doc);
       if (!chosen.length) { toast("error", "Pick at least one category."); return; }
       download(chosen);
+    };
+    // O1-26: a separate Export chats file that holds only the assistant group.
+    global.GraipSettingsUiChats = function () {
+      const count = global.GraipAssistantChats ? readChatCount() : 0;
+      if (!count) { toast("error", "No assistant chats saved on this device yet."); return; }
+      download(["assistant"], `graip-chats-${stamp()}.json`);
     };
     global.GraipSettingsUiCopy = function () {
       const chosen = selectedGroups(doc);

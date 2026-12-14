@@ -46,7 +46,7 @@ test('O1-18: export with every category, or with none, is the full set or empty'
 test('O1-18: categories come from the schema in order, each with a readable label', () => {
   const { api } = load({});
   const groups = JSON.parse(JSON.stringify(api.groups()));
-  assert.deepEqual(groups, ['appearance', 'proxy', 'cloaking', 'gaming', 'logging']);
+  assert.deepEqual(groups, ['appearance', 'proxy', 'cloaking', 'gaming', 'assistant', 'logging']);
   for (const g of groups) assert.notEqual(api.groupLabel(g), '', `${g} has a label`);
 });
 

@@ -61,6 +61,7 @@ const SHELL_ASSETS = [
 	"/assets/css/mobile.css",
 	"/assets/css/themes/midnight.css",
 	"/assets/js/log.js",
+	"/assets/js/assistant-chats.js",
 	"/assets/js/cloak.js",
 	"/assets/js/colors.js",
 	"/assets/js/workspace-core.js",
