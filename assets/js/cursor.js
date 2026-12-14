@@ -5,7 +5,11 @@ let mouseMoveHandler = null;
 let messageHandler = null;
 
 function cursor() {
-  const cursor = document.createElement("div");
+  // Pages ship a static orb with this id. Adopt it rather than adding a second one,
+  // so there is exactly one orb per page and it is the element that moves.
+  const existing = document.getElementById("cursor-thank-you-zxs");
+  const cursor = existing || document.createElement("div");
+  if (!existing) {
   cursor.style.position = "fixed";
   cursor.style.top = "0";
   cursor.style.left = "0";
@@ -20,6 +24,8 @@ function cursor() {
     "width 0.15s ease, height 0.15s ease, opacity 0.15s ease, 0.0412s transform";
   cursor.style.mixBlendMode = "difference";
   cursor.id = "cursor-thank-you-zxs";
+  document.body.appendChild(cursor);
+  }
   // O1-01: z-index cannot beat the top layer, so the orb is a manual popover (top layer).
   // It is re-raised after every showModal()/show() so it stays above every dialog.
   cursor.setAttribute("popover", "manual");
@@ -29,7 +35,7 @@ function cursor() {
   cursor.style.border = "0";
   cursor.style.padding = "0";
   cursor.style.overflow = "visible";
-  document.body.appendChild(cursor);
+  cursor.style.pointerEvents = "none";
   raiseOrb();
 
   let cursorVisible = true;
