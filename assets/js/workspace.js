@@ -338,7 +338,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
 d.addEventListener('themeUpdated',e=>{if(C.valid('theme',e.detail))save('theme',e.detail);});if(!prefs.tourDone)tour();}
     if(root.matchMedia){['(prefers-reduced-motion: reduce)','(prefers-color-scheme: light)'].forEach(q=>{const m=root.matchMedia(q);m.addEventListener && m.addEventListener('change',applyAppearance);});}const reduced=$('#reduce-motion-toggle');if(reduced)reduced.addEventListener('change',renderSnow);root.setInterval(tick,1000);
   }
-  root.GraipWorkspace={openSettings,openPage,bookmarks,rememberGame,get:()=>prefs};
+  root.GraipWorkspace={openSettings,openPage,bookmarks,palette,rememberGame,get:()=>prefs};
   root.addEventListener('storage',e=>{if(e.key==='graip_workspace'){prefs=C.parse(e.newValue);applyAppearance();renderHome();applySidebar();}});
   if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

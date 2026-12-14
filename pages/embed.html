@@ -302,6 +302,10 @@
     <script src="/assets/js/proxy-errors.js"></script>
     <script src="/assets/js/workspace-core.js"></script>
     <link rel="stylesheet" href="/assets/css/workspace.css">
+    <script>
+        // O1-14: inside the VM browser only the centered loading line shows (no top-bar line).
+        if (new URLSearchParams(location.search).get("vm") === "1") document.documentElement.classList.add("vm-browser")
+    </script>
     <script src="/assets/js/browserfunctions.js"></script>
     <script defer>
         function rSearch(input) {

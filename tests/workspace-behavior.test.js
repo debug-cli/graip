@@ -93,3 +93,51 @@ test('M5-3: removing a bookmark matches by identity, so a stale list cannot dele
   const urls = JSON.parse(storage.getItem('graip_workspace')).bookmarks.map((b) => b.url);
   assert.deepEqual(urls, ['https://two.test/']);
 });
+
+// O1-24: every page the command palette offers opens that page (not a neighbour).
+test('O1-24: each palette page target routes to its own page', () => {
+  const expected = ['home', 'games', 'apps', 'movies', 'vms', 'assistant', 'tools', 'minesweeper', 'daily-word'];
+  const { ctx, doc } = loadShell({ setup: shellSetup });
+  const routed = [];
+  ctx.navTo = (page) => { routed.push(page); };
+  ctx.hideBrowser = () => {};
+  for (const name of expected) {
+    ctx.GraipWorkspace.palette('test');
+    const query = findAllWhere(doc, (n) => n.attrs.role === 'combobox')[0];
+    query.value = name;
+    query.oninput({});
+    const option = findAllWhere(doc, (n) => n.attrs.role === 'option' && n.textContent === name + 'open')[0];
+    assert.ok(option, `palette offers ${name}`);
+    option.click();
+  }
+  assert.deepEqual(routed.map((p) => p.split('?')[0]), expected);
+  // home is opened with its launch flag, the same way the Home nav item is.
+  assert.ok(routed[0].startsWith('home'));
+});
+
+// O1-24: every palette page target exists as a file in the repo (daily-word 404 regression).
+test('O1-24: every palette page target has a page file', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  for (const page of ['games', 'apps', 'movies', 'vms', 'assistant', 'tools', 'minesweeper', 'daily-word']) {
+    const file = path.join(root, 'pages', `${page}.html`);
+    assert.ok(fs.existsSync(file), `pages/${page}.html exists`);
+  }
+});
+
+// O1-24 / P6-1: Enter in the palette logs only the target kind and id.
+test('P6-1: palette run logs kind and id, never the typed query', () => {
+  const { ctx, doc } = loadShell({ setup: shellSetup });
+  ctx.navTo = () => {};
+  ctx.hideBrowser = () => {};
+  ctx.GraipWorkspace.palette('test');
+  const query = findAllWhere(doc, (n) => n.attrs.role === 'combobox')[0];
+  query.value = 'privpreset';
+  query.oninput({});
+  const option = findAllWhere(doc, (n) => n.attrs.role === 'option')[0];
+  assert.ok(option, 'the web search row offers the typed query');
+  option.click();
+  const log = dumpLog(ctx);
+  assert.equal(log.includes('privpreset'), false);
+});

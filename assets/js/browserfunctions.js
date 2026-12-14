@@ -1297,7 +1297,9 @@ window.addEventListener("pagehide", () => {
   function refreshInner() {
     const active = bTabs.find(t => t.id === aTab);
     let line = document.getElementById('ws-loading-line');
-    if (active && active.loading) {
+    // O1-14: the VM browser shows only its centered loading line, not the top-bar line.
+    const inVmBrowser = !!(document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('vm-browser'));
+    if (active && active.loading && !inVmBrowser) {
       if (!line) { line = document.createElement('div'); line.id = 'ws-loading-line'; line.className = 'ws-loading-line'; line.setAttribute('role','progressbar'); line.setAttribute('aria-label','Loading active tab'); document.body.appendChild(line); }
     } else if (line) line.remove();
     document.querySelectorAll('.viewframe.ws-split').forEach(f => { f.classList.remove('ws-split'); ['left','width'].forEach(p => f.style.removeProperty(p)); });
