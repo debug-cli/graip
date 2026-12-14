@@ -197,7 +197,7 @@ function createFakeDocument() {
  * Load workspace-core, log and workspace into one VM context that acts as the
  * top-level shell window. `setup(ctx, doc)` can add shell markup first.
  */
-function loadShell({ setup, storage, location } = {}) {
+function loadShell({ setup, storage, location, topShell } = {}) {
   const doc = createFakeDocument();
   const localStorage = storage || fakeStorage({ graip_workspace: JSON.stringify({ tourDone: true }) });
   const ctx = {
@@ -207,8 +207,8 @@ function loadShell({ setup, storage, location } = {}) {
     sessionStorage: fakeStorage(),
     location: { href: location || 'https://graip.test/', origin: 'https://graip.test', protocol: 'https:' },
     navigator: { userAgent: 'node-test', language: 'en' },
-    setTimeout: () => 0,
-    clearTimeout() {},
+    setTimeout,
+    clearTimeout,
     setInterval: () => 0,
     clearInterval() {},
     URL,
@@ -233,6 +233,8 @@ function loadShell({ setup, storage, location } = {}) {
   ctx.globalThis = ctx;
   ctx.top = ctx;
   ctx.parent = ctx;
+  // A frame: its top is another shell context, so log.js forwards to top.GraipLog._ingest.
+  if (topShell) { ctx.top = topShell.ctx; ctx.parent = topShell.ctx; }
   if (setup) setup(ctx, doc);
   vm.createContext(ctx);
   vm.runInContext(read('assets/js/workspace-core.js'), ctx, { filename: 'workspace-core.js' });
