@@ -4,7 +4,16 @@ let animationId = null;
 let mouseMoveHandler = null;
 let messageHandler = null;
 
+// R8-03: the orb is a phone-tier element. It follows the phone width used by mobile.css (640px).
+function phoneTier() {
+  try {
+    return !!(window.matchMedia && window.matchMedia("(max-width: 640px)").matches);
+  } catch (_) { return false; }
+}
+
 function cursor() {
+  // R8-03: above the phone width the orb is not created or moved.
+  if (!phoneTier()) return;
   // Pages ship a static orb with this id. Adopt it rather than adding a second one,
   // so there is exactly one orb per page and it is the element that moves.
   const existing = document.getElementById("cursor-thank-you-zxs");

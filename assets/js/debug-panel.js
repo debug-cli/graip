@@ -25,23 +25,16 @@
    * @returns {HTMLElement|null}
    */
   function makeSwitch(options) {
-    const source = doc.querySelector(".switch");
-    if (!source) return null;
-
-    const label = source.cloneNode(true);
-    const input = label.querySelector("input");
-    if (!input) return null;
-
-    input.id = options.id;
-    input.checked = Boolean(options.checked);
-    input.removeAttribute("onchange");
-    input.onchange = null;
-    input.setAttribute("aria-label", options.label || options.id);
-    input.addEventListener("change", () => options.onChange(input.checked));
-    // O2-01: the same role and aria-checked as the Settings switches.
-    if (global.GraipWorkspaceCore && global.GraipWorkspaceCore.decorateSwitch) global.GraipWorkspaceCore.decorateSwitch(input);
-
-    return label;
+    // R8-06 / CR-38: the switch comes from the shared renderer, the same markup as the Workspace switches.
+    const core = global.GraipWorkspaceCore;
+    if (!core || typeof core.buildSwitch !== "function") return null;
+    const built = core.buildSwitch(doc, {
+      id: options.id,
+      label: options.label || options.id,
+      checked: Boolean(options.checked),
+      onChange: options.onChange,
+    });
+    return built.label;
   }
 
   /** Mount a toggle into every `[data-slot="<name>"]` placeholder. */

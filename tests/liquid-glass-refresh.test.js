@@ -1,6 +1,8 @@
 'use strict';
-// R7b-01/02/03: Liquid Glass target selection and refresh, run for real in a VM with a small
-// DOM tree, a fake ResizeObserver that reports on observe(), and fake timers.
+// R7b-01/02/03 / R8-01: which Liquid Glass targets count as shown, run for real in a VM with a small
+// DOM tree. Glass is a CSS blur now (no per-element SVG filters), so these tests check the decision
+// and the count: a target inside a hidden browser frame is not counted, and a re-check of an unchanged
+// page logs nothing new.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,9 +10,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SVG = 'http://www.w3.org/2000/svg';
-
-// Minimal selector matcher for the forms liquid-glass.js uses: "#id", ".cls" compounds, descendant spaces.
 function compoundMatches(el, compound) {
   const parts = compound.match(/[#.][\w-]+/g) || [];
   return parts.every((p) => (p[0] === '#' ? el.id === p.slice(1) : el.classes.includes(p.slice(1))));
@@ -25,182 +24,121 @@ function selectorMatches(el, selector) {
   return i < 0;
 }
 
-function makeNode(tag, props, parent) {
-  const n = {
-    tag,
+function makeNode(props, parent) {
+  return {
     id: props.id || '',
     classes: (props.cls || '').split(' ').filter(Boolean),
     children: [],
     parentElement: parent || null,
-    style: {},
-    attrs: {},
     display: props.display || 'block',
     visibility: 'visible',
     opacity: props.opacity === undefined ? '1' : String(props.opacity),
-    rect: props.rect || { width: 120, height: 40 },
+    rects: props.rects === undefined ? [{ width: 120, height: 40 }] : props.rects,
+    getClientRects() { return this.rects; },
   };
-  n.getBoundingClientRect = () => ({ width: n.rect.width, height: n.rect.height, top: 0, left: 0, bottom: n.rect.height, right: n.rect.width });
-  n.getClientRects = () => (n.display === 'none' ? [] : [{}]);
-  n.setAttribute = (k, v) => { n.attrs[k] = String(v); };
-  n.append = (...kids) => kids.forEach((k) => { k.parentElement = n; n.children.push(k); });
-  n.remove = () => {
-    if (n.parentElement) n.parentElement.children = n.parentElement.children.filter((c) => c !== n);
-    n.parentElement = null;
-  };
-  if (parent) parent.append(n);
-  return n;
 }
 
-function walk(root, fn) { fn(root); root.children.forEach((c) => walk(c, fn)); }
-
-function harness({ liquid = true } = {}) {
-  const html = makeNode('html', { opacity: 1 }, null);
-  html.classes = [];
-  html.classList = {
-    toggle(name, force) {
-      const on = force === undefined ? !html.classes.includes(name) : !!force;
-      html.classes = html.classes.filter((c) => c !== name);
-      if (on) html.classes.push(name);
-      return on;
-    },
-  };
-  const body = makeNode('body', {}, html);
-  const counts = { filter: 0, observe: 0, unobserve: 0 };
-  const timers = [];
-  let observer = null;
-
-  class FakeResizeObserver {
-    constructor(cb) { this.cb = cb; observer = this; }
-    observe(el) { counts.observe++; this.cb([{ target: el }]); } // initial notification, as browsers send
-    unobserve() { counts.unobserve++; }
-  }
-
+function harness(prefs) {
+  const logged = [];
+  const classes = [];
+  const root = makeNode({ id: 'root' });
   const doc = {
-    documentElement: html,
-    body,
-    hidden: false,
-    listeners: {},
-    addEventListener(type, fn) { this.listeners[type] = fn; },
-    createElement() {
-      return { width: 0, height: 0, getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }), toDataURL: () => 'data:image/png;base64,AAAA' };
-    },
-    createElementNS(ns, tag) {
-      if (tag === 'filter') counts.filter++;
-      return makeNode(tag, {});
-    },
+    body: root,
+    documentElement: { classList: { toggle: (name, on) => { const has = classes.includes(name); if (on && !has) classes.push(name); if (!on && has) classes.splice(classes.indexOf(name), 1); return !!on; }, contains: (n) => classes.includes(n) } },
     querySelectorAll(sel) {
       const out = [];
-      walk(html, (n) => { if (n !== html && selectorMatches(n, sel)) out.push(n); });
+      const walk = (n) => { n.children.forEach((c) => { if (selectorMatches(c, sel)) out.push(c); walk(c); }); };
+      walk(root);
       return out;
     },
-    getElementById() { return null; },
+    addEventListener() {},
   };
-
-  const storage = { getItem: (k) => (k === 'graip_workspace' && liquid ? '{"liquid":true}' : null) };
   const ctx = {
     document: doc,
+    localStorage: { getItem: (k) => (k === 'graip_workspace' ? JSON.stringify(prefs || { liquid: true }) : null) },
     CSS: { supports: () => true },
-    matchMedia: () => ({ matches: false }),
-    navigator: { deviceMemory: 8 },
-    localStorage: storage,
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     getComputedStyle: (n) => ({ display: n.display, visibility: n.visibility, opacity: n.opacity }),
-    ResizeObserver: FakeResizeObserver,
-    setTimeout: (fn) => { timers.push(fn); return timers.length; },
-    clearTimeout: () => {},
+    GraipLog: { info: (cat, msg, data) => logged.push({ cat, msg, data }) },
+    addEventListener() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
   };
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'liquid-glass.js'), 'utf8'), ctx);
-  const flush = () => {
-    let runs = 0;
-    while (timers.length) {
-      if (++runs > 40) throw new Error('refresh keeps rescheduling itself (idle filter loop)');
-      timers.shift()();
-    }
-  };
-  return { html, body, doc, ctx, counts, flush, glass: ctx.GraipLiquid, resize: () => observer.cb([]) };
+  // a tree: #ws-pill is the Home pill (absent in the browser view); the browser frame holds the top bar.
+  const tree = {};
+  tree.home = makeNode({ cls: 'home' }, root); root.children.push(tree.home);
+  tree.searchathome = makeNode({ cls: 'searchathome' }, tree.home); tree.home.children.push(tree.searchathome);
+  tree.browser = makeNode({ id: 'browser', cls: 'browser-container' }, root); root.children.push(tree.browser);
+  tree.controls = makeNode({ cls: 'browser-controls' }, tree.browser); tree.browser.children.push(tree.controls);
+  tree.bar = makeNode({ id: 'searchbar' }, tree.controls); tree.controls.children.push(tree.bar);
+  tree.tabs = makeNode({ cls: 'tabs' }, tree.controls); tree.controls.children.push(tree.tabs);
+  tree.list = [0, 1, 2].map(() => { const t = makeNode({ cls: 'tab' }, tree.tabs); tree.tabs.children.push(t); return t; });
+  // the module's own refresh at load ran before this tree existed; start the log from here.
+  logged.length = 0;
+  return { api: ctx.GraipLiquid, pure: ctx.GraipLiquidGlass, logged, classes, tree, doc };
 }
 
-// Home view: .searchathome visible; browser hidden by opacity like the real frame.
-function homeTree(h, { tabs = 0 } = {}) {
-  const home = makeNode('div', { cls: 'home' }, h.body);
-  const searchathome = makeNode('div', { cls: 'searchathome', rect: { width: 480, height: 60 } }, home);
-  const browser = makeNode('div', { cls: 'browser-container', opacity: 0 }, h.body);
-  const controls = makeNode('div', { cls: 'browser-controls' }, browser);
-  const tabBar = makeNode('div', { cls: 'tabs' }, controls);
-  const bar = makeNode('input', { id: 'searchbar', rect: { width: 400, height: 40 } }, controls);
-  const list = [];
-  for (let i = 0; i < tabs; i++) list.push(makeNode('button', { cls: i === 0 ? 'tab active' : 'tab', rect: { width: 200, height: 43 } }, tabBar));
-  const newtab = makeNode('button', { cls: 'newtab', rect: { width: 35, height: 35 } }, tabBar);
-  return { searchathome, browser, bar, list, newtab };
+function countShownTargets(h) {
+  let n = 0;
+  h.pure.TARGETS.forEach((sel) => h.doc.querySelectorAll(sel).forEach(() => { n++; }));
+  return n;
 }
 
-test('R7b-03: idle refresh cycles keep existing filters when the size is unchanged', () => {
+test('R7b-02: with Liquid Glass on, Home and the browser targets are counted (the Home pill and the tabs)', () => {
   const h = harness();
-  const t = homeTree(h, { tabs: 1 });
-  h.glass.refresh();
-  h.flush();
-  const first = h.counts.filter;
-  assert.ok(first >= 1, 'the visible Home target gets a filter');
-  const observed = h.counts.observe;
-  h.glass.refresh(); h.flush();
-  h.glass.refresh(); h.flush();
-  assert.equal(h.counts.filter, first, 'no new filter across two refresh cycles');
-  assert.equal(h.counts.observe, observed, 'no re-observe either');
-  assert.equal(h.counts.unobserve, 0, 'nothing is unobserved while the size is stable');
-  assert.ok(t.searchathome.style.backdropFilter.startsWith('url(#lg-filter-'));
+  assert.equal(h.api.refresh(), true);
+  assert.ok(h.classes.includes('ws-liquid'), 'the root class is set');
+  assert.equal(countShownTargets(h) >= 5, true, 'Home pill, omnibox and tabs are all found');
 });
 
-test('R7b-03: a real size change rebuilds only that element, in place', () => {
+test('R7b-01: the omnibox inside a hidden browser frame is not counted, though its own opacity is 1', () => {
   const h = harness();
-  const t = homeTree(h, { tabs: 0 });
-  h.glass.refresh(); h.flush();
-  const before = h.counts.filter;
-  const observed = h.counts.observe;
-  t.searchathome.rect = { width: 520, height: 60 };
-  h.resize(); h.flush();
-  assert.equal(h.counts.filter, before + 1, 'exactly one replacement filter');
-  assert.equal(h.counts.observe, observed, 'the element stays observed');
-  assert.equal(h.counts.unobserve, 0);
+  h.tree.browser.opacity = '0';
+  assert.equal(h.tree.bar.opacity, '1', 'the omnibox itself is fully opaque');
+  h.api.refresh();
+  const decision = h.logged.find((e) => e.msg === 'liquid glass decision');
+  assert.ok(decision, 'the decision is logged');
+  assert.equal(decision.data.targets, 1, 'only the Home pill counts; the frame at opacity 0 hides the omnibox and tabs');
 });
 
-test('R7b-02: 5 tabs plus Home still filters .searchathome', () => {
+test('R7b-02: the browser view counts the omnibox and tabs once they are shown', () => {
   const h = harness();
-  const t = homeTree(h, { tabs: 5 });
-  h.glass.refresh(); h.flush();
-  assert.ok(t.searchathome.style.backdropFilter, 'Home keeps its filter with five tabs open');
-  assert.equal(t.list[0].style.backdropFilter, undefined, 'hidden tabs (browser frame at opacity 0) are not filtered');
-  assert.ok(!t.list.some((b) => b.style.backdropFilter), 'no hidden tab uses a filter');
+  h.tree.searchathome.display = 'none';
+  h.api.refresh();
+  const decision = h.logged.find((e) => e.msg === 'liquid glass decision');
+  assert.equal(decision.data.targets, 1 + 3, 'the omnibox and three tabs count; the hidden Home pill does not');
 });
 
-test('R7b-02: in the browser view the visible targets fit the cap and the active tab comes first', () => {
+test('R7b-03: an idle refresh that changes nothing logs nothing new', () => {
   const h = harness();
-  const t = homeTree(h, { tabs: 5 });
-  // Switch to the browser: Home hidden, frame shown.
-  t.searchathome.parentElement.opacity = 0;
-  t.browser.opacity = 1;
-  h.glass.refresh(); h.flush();
-  assert.equal(t.searchathome.style.backdropFilter, undefined, 'Home is not filtered behind the frame');
-  assert.ok(t.bar.style.backdropFilter, 'the omnibox is filtered');
-  assert.ok(t.list[0].style.backdropFilter, 'the active tab is filtered');
-  assert.ok(t.newtab.style.backdropFilter, 'the new-tab button is filtered');
-  const filtered = [t.bar, ...t.list, t.newtab].filter((el) => el.style.backdropFilter).length;
-  assert.equal(filtered, 6, 'six visible targets, the cap');
+  h.api.refresh();
+  h.api.refresh();
+  h.api.refresh();
+  assert.equal(h.logged.filter((e) => e.msg === 'liquid glass decision').length, 1);
 });
 
-test('R7b-01: the omnibox inside a hidden browser frame is skipped, though its own opacity is 1', () => {
+test('R7b-03: a change to the target count is logged again', () => {
   const h = harness();
-  const t = homeTree(h, { tabs: 1 });
-  assert.equal(t.bar.opacity, '1', 'the omnibox itself is fully opaque');
-  h.glass.refresh(); h.flush();
-  assert.equal(t.bar.style.backdropFilter, undefined, 'the frame is at opacity 0, so the omnibox is skipped');
+  h.api.refresh();
+  h.tree.browser.opacity = '0';
+  h.api.refresh();
+  assert.equal(h.logged.filter((e) => e.msg === 'liquid glass decision').length, 2);
 });
 
-test('Liquid Glass off: no filters, and the root class is removed', () => {
+test('Liquid Glass off: the root class is removed and no target is counted', () => {
   const h = harness({ liquid: false });
-  const t = homeTree(h, { tabs: 0 });
-  h.glass.refresh(); h.flush();
-  assert.equal(t.searchathome.style.backdropFilter, undefined);
-  assert.equal(h.counts.filter, 0);
-  assert.ok(!h.html.classes.includes('ws-liquid'));
+  h.classes.push('ws-liquid');
+  // the decision changes from its load-time value (no pref) to off with a shown page: logged once
+  assert.equal(h.api.refresh(), false);
+  assert.equal(h.classes.includes('ws-liquid'), false);
+  // a page that asks for glass but has it off is still logged; no target is counted
+  h.api.apply(true);
+  h.api.apply(false);
+  const decisions = h.logged.filter((e) => e.msg === 'liquid glass decision');
+  assert.ok(decisions.length >= 1, 'the off decision is logged');
+  assert.equal(decisions[decisions.length - 1].data.on, false);
+  assert.equal(decisions[decisions.length - 1].data.targets, 0);
 });

@@ -605,7 +605,7 @@ Never write a `cherri_*` key.
 | `graip_backend` | `scramjet`/`ultraviolet` (lowercase) | `dropdown.js` | `browserfunctions.js` | ✅ |
 | `graip_searchEngine` | `Google`, `DuckDuckGo`, `Brave`, `Qwant`, `Bing`, `Startpage` | `dropdown.js` | `browserfunctions.js`, `index.html`, `404.html` | ✅ |
 | `graip_gameStore` | `Classplay`/`GN-Math` | `dropdown.js` | `index.html` | ✅ |
-| `graip_wispUrlSelected` | preset id, `Custom`, `Local` | `dropdown.js`, `wisp.js` | `wisp.js`, `dropdown.js` | ✅ |
+| `graip_wispUrlSelected` | preset id, `Custom`, `Local`, `Auto` (R8-05: probe every server on each load and use the fastest) | `dropdown.js`, `wisp.js` | `wisp.js`, `dropdown.js` | ✅ |
 | `graip_wispUrlCustom` | `wss://…/` | `wisp.js` | `wisp.js`, `index.html` | ✅ |
 | `graip_wispUrl` | active endpoint (may be a fallback) | `wisp.js` | `wisp.js` | ❌ runtime |
 | `graip_wispUrlFallback` | endpoint that answered | `wisp.js` | `wisp.js`, `index.html` | ❌ runtime |
@@ -622,6 +622,8 @@ Never write a `cherri_*` key.
 | `graip_panicShowDecoy` | `yes`/`no` | `debug-panel.js` | `cloak.js` | ✅ |
 | `graip_autoAB` | `yes`/`no` (anything else = off) | `index.html` | `cloak.js` | ✅ |
 | `graip_verboseLogs` | `on`/`off` (default on) | `log.js` | `log.js` | ✅ |
+| `graip_visits` | JSON `{first, last, n}` epoch ms and count (`workspace-core.js` `welcomeState`). Moved once from `graip:visits` (CR-37) | `workspace-core.js` | `workspace-core.js` | ❌ per-device |
+| `graip_probe` | Write and remove only (storage check). Never persists | `workspace-core.js` | — | ❌ |
 | `graip_debugLog` | JSON array (last 400) | `log.js` | `log.js`, `debug-panel.js` | ❌ use Debug → Export |
 | `graip_debugMaxEntries` | *(never written or read)* | — | — | ❌ |
 | `graip_libraryIssues` | JSON array (last 100) | `index.html`, `debug-panel.js` | `debug-panel.js` | ❌ per-device |
@@ -641,12 +643,13 @@ Never write a `cherri_*` key.
 | `graip_panicReturnState` | JSON `GraipShellState.capture()` snapshot: frame src, drawer, settings panel, display flags, scroll. Deleted by `GraipShellState.resume()` |
 | `graip_abOpened` | Auto-about:blank has run once in this tab |
 | `graip_skipLeaveGuard` | One-shot: a deliberate reload (settings importer) or a panic must not trigger the leave prompt |
+| `graip_welcomeBackShown` | `1` once the "Welcome back" line has shown in this tab (`workspace-core.js` `welcomeState`). Moved once from the old `graip:welcomeBackShown` name (CR-37) |
 
 ### 6.3 Service-worker caches
 
 | Cache | Contents | Invalidation |
 | --- | --- | --- |
-| `graip-shell-v17` | same-origin shell assets (`SHELL_ASSETS`) | Bump `SHELL_CACHE`; `activate` deletes every `graip-shell-*` that does not match |
+| `graip-shell-v18` | same-origin shell assets (`SHELL_ASSETS`) | Bump `SHELL_CACHE`; `activate` deletes every `graip-shell-*` that does not match |
 
 Proxy responses and cross-origin requests are never cached. Range requests bypass the cache entirely.
 
@@ -684,7 +687,7 @@ shell. `importScripts("/assets/js/proxy-errors.js", "/homework/chemistry.sw.js")
 
 | Event | Behaviour |
 | --- | --- |
-| `install` | `skipWaiting()` immediately, then opens `graip-shell-v17` and `cache.add`s every `SHELL_ASSETS` entry individually (one failure must not fail the install) |
+| `install` | `skipWaiting()` immediately, then opens `graip-shell-v18` and `cache.add`s every `SHELL_ASSETS` entry individually (one failure must not fail the install) |
 | `activate` | Deletes stale `graip-shell-*` caches, then `clients.claim()` |
 
 Before this fork, the worker never called `skipWaiting()`, so a fix to this file (or to the blocklist)
@@ -1391,7 +1394,7 @@ Kept for context; the authoritative list is `README.md` → FORK NOTICE.
   user left, instead of falling through to `/start.html` via `history.back()`.
 - Current release stamp `v3 'roots'`: `<graipattr version="s3.0.0">` in `index.html` drives
   the update toast; the Settings footer/Updates panel and `GraipLog.snapshot().appVersion` show
-  `v3 'roots'`; the shell cache is `graip-shell-v17`. The previous v2.1.0 "juice" release was
+  `v3 'roots'`; the shell cache is `graip-shell-v18`. The previous v2.1.0 "juice" release was
   introduced on 2026-11-01.
 - Exportable debug log (verbose on by default) and Debug/Backup settings panels.
 - Tab sessions restored after reload; omnibox shortcuts and bangs.

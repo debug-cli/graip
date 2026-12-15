@@ -28,6 +28,7 @@
 
     html body .tab {
         max-width: 44vw;
+        height: 36px;
         min-width: 64px;
         padding: 8px 10px;
         font-size: 13px;

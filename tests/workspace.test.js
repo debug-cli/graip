@@ -249,7 +249,7 @@ test('m12-9: Custom cloak profile is last and dropdown preview uses saved title'
   assert.ok(dd.includes('localStorage.getItem("graip_cloakTitle") || preset.title'));
 });
 test('m12-11: shell cache advanced with the added assets',()=>{
-  assert.ok(read('sw.js').includes('const SHELL_CACHE = "graip-shell-v17";'));
+  assert.ok(read('sw.js').includes('const SHELL_CACHE = "graip-shell-v18";'));
 });
 test('m12-13: sub-pages create the Google Fonts link for non-bundled fonts',()=>{
   const js=read('assets/js/colors.js');
@@ -395,7 +395,7 @@ test('m3-8: MutationObserver is scoped to the relevant containers',()=>{
 });
 test('m3-9: AGENTS.md cache table matches SHELL_CACHE',()=>{
   const agents=read('AGENTS.md');
-  assert.ok(agents.includes('graip-shell-v17'));
+  assert.ok(agents.includes('graip-shell-v18'));
   assert.ok(!agents.includes('graip-shell-v12'));
 });
 test('m3-12: browser toolbar stays above Home content for the bookmark star',()=>{

@@ -179,6 +179,13 @@
   const DEFAULT_URL = PRESETS[0].url;
 
   /**
+   * R8-05: the "Auto" entry. It is not a server, so it is not in PRESETS and never reaches
+   * libcurl. The selection stores this id; the page resolves it to the fastest reachable server.
+   */
+  const AUTO_ID = "Auto";
+  const AUTO_NAME = "Auto (fastest server)";
+
+  /**
    * A Wisp server can be hosted by this deployment itself. It is worth offering
    * in the picker (a self-hosted endpoint is the fastest and most reliable
    * option) but it is not added to the automatic probe pool, because most
@@ -298,6 +305,12 @@
    */
   function getConfiguredUrl() {
     const selection = read(KEYS.preset);
+
+    // Auto: use the fastest server found on this page load (or the last one found), else the default.
+    if (selection === AUTO_ID) {
+      const found = normalizeWispUrl(read(KEYS.active));
+      return found || DEFAULT_URL;
+    }
 
     // An explicit pick always wins. Automatic failover writes KEYS.active and
     // KEYS.fallback only, so the next page load retries the endpoint the user
@@ -567,6 +580,46 @@
     });
   }
 
+  /**
+   * R8-05: probe every candidate with bounded concurrency and keep the fastest one that answers.
+   * Unlike probePool (first answer wins), this waits for the whole list, or for the budget, and
+   * then returns the lowest handshake time. Each probe keeps the per-probe timeout; the budget
+   * (maxWaitMs) is the same deadline the pool uses. Nothing is saved here.
+   *
+   * @param {string[]} urls
+   * @param {{ concurrency?: number, timeoutMs?: number, maxWaitMs?: number }} [options]
+   * @returns {Promise<{ best: ({ok:boolean,url:string,ms:number}|null), probed: number, reachable: number }>}
+   */
+  function probeFastest(urls, options) {
+    const opts = options || {};
+    const list = (Array.isArray(urls) ? urls : []).slice();
+    const concurrency = Math.max(1, Math.min(opts.concurrency || POOL_CONCURRENCY, list.length || 1));
+    const deadline = Date.now() + (opts.maxWaitMs || POOL_BUDGET_MS);
+    const results = [];
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < list.length && Date.now() < deadline) {
+        const url = list[cursor++];
+        const result = await probeWispServer(url, { timeoutMs: opts.timeoutMs || 4000 });
+        results.push(result);
+      }
+    };
+
+    // The budget bounds the wait: a probe still running at the deadline is not counted.
+    const budget = new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("budget"), Math.max(0, deadline - Date.now()));
+      if (timer && typeof timer.unref === "function") timer.unref();
+    });
+    const pool = Promise.all(Array.from({ length: concurrency }, () => worker())).then(() => "done");
+
+    return Promise.race([pool, budget]).then(() => {
+      const ok = results.filter((r) => r && r.ok);
+      ok.sort((a, b) => a.ms - b.ms);
+      return { best: ok[0] || null, probed: results.length, reachable: ok.length };
+    });
+  }
+
   /** Per-tab cache so repeated navigations do not re-probe everything. */
   const state = { verified: null, inflight: null };
 
@@ -643,6 +696,21 @@
     }
 
     state.inflight = (async () => {
+      // R8-05: Auto probes every server on each page load and uses the fastest one that answers.
+      if (read(KEYS.preset) === AUTO_ID && excluded.size === 0) {
+        const best = await findBestServer({
+          source: "auto",
+          concurrency: opts.concurrency,
+          timeoutMs: opts.timeoutMs,
+          maxWaitMs: opts.maxWaitMs,
+        });
+        if (best) {
+          if (opts.onStatus) opts.onStatus({ phase: "selected", result: best });
+          return best;
+        }
+        // Nothing answered: fall through to the normal path, which probes the default server.
+      }
+
       const preferred = normalizeWispUrl(getConfiguredUrl());
       let result = null;
 
@@ -720,6 +788,49 @@
     });
 
     return inflight;
+  }
+
+  /** Host only, for the debug log. No path, no query: the log never records a query URL. */
+  function hostOf(url) {
+    try { return new URL(url).host; } catch (_) { return ""; }
+  }
+
+  /**
+   * R8-05: probe every server once, keep the fastest reachable one and save it.
+   * Used by "Find best server" and by the Auto selection on each page load. Bounded concurrency and
+   * the existing deadline rules apply. Returns null when nothing answered (the saved choice is kept).
+   *
+   * @param {{ concurrency?: number, timeoutMs?: number, maxWaitMs?: number, source?: string }} [options]
+   * @returns {Promise<{ok:boolean,url:string,ms:number}|null>}
+   */
+  async function findBestServer(options) {
+    const opts = options || {};
+    const candidates = candidateList({});
+    const started = Date.now();
+    const outcome = await probeFastest(candidates, {
+      concurrency: opts.concurrency || POOL_CONCURRENCY,
+      timeoutMs: opts.timeoutMs || 4000,
+      maxWaitMs: opts.maxWaitMs || POOL_BUDGET_MS,
+    });
+    const best = outcome.best;
+    if (!best) {
+      logEvent("warn", "best server search found no server", {
+        source: opts.source || "unknown", probed: outcome.probed, ms: Date.now() - started,
+      });
+      return null;
+    }
+    write(KEYS.active, best.url);
+    write(KEYS.verifiedAt, String(Date.now()));
+    write(KEYS.fallback, "");
+    state.verified = best;
+    logEvent("info", "best server chosen", {
+      source: opts.source || "unknown",
+      host: hostOf(best.url),
+      ms: best.ms,
+      probed: outcome.probed,
+      reachable: outcome.reachable,
+    });
+    return best;
   }
 
   /** Forget the cached server so the next call probes from scratch. */
@@ -830,6 +941,11 @@
     probeWispServer,
     probePool,
     setActiveServer,
+    probeFastest,
+    findBestServer,
+    AUTO_ID,
+    AUTO_NAME,
+    hostOf,
     getWorkingWispServer,
     configureTransport,
     resetCache,

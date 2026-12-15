@@ -51,7 +51,7 @@ test('CR-06: a running timer keeps running when Home rebuilds the tiles', () => 
   byText(doc, 'Edit').click();
   const dialog = findAllWhere(doc, (n) => n.tagName === 'DIALOG')[0];
   const cal = within(dialog, (n) => n.tagName === 'INPUT' && n.attrs.type === 'checkbox')
-    .find((cb) => cb.parentNode && cb.parentNode.textContent && cb.parentNode.textContent.includes('Calendar'));
+    .find((cb) => cb.attrs['aria-label'] === 'Calendar');
   assert.ok(cal, 'the Calendar tile checkbox is in the editor');
   cal.checked = false;
   cal.onchange();
@@ -65,7 +65,7 @@ test('CR-04: switching the top-centre pill in the Home tiles editor shows or hid
   byText(doc, 'Edit').click();
   const dialog = findAllWhere(doc, (n) => n.tagName === 'DIALOG')[0];
   const pill = within(dialog, (n) => n.tagName === 'INPUT' && n.attrs.type === 'checkbox')
-    .find((cb) => cb.parentNode && cb.parentNode.textContent && cb.parentNode.textContent.includes('Top-center clock pill'));
+    .find((cb) => cb.attrs['aria-label'] === 'Top-center clock pill');
   assert.ok(pill, 'the pill checkbox is in the editor');
   pill.checked = true;
   pill.onchange();

@@ -11,7 +11,7 @@ The previous `?launch=1&settings=1&section=proxy` links remain compatible.
 - Ctrl+K opens the command palette; type to filter, use arrows and Enter, or Escape.
 - Ctrl+L focuses the address bar. Ctrl+1–8 selects a numbered tab; Ctrl+9 selects the last.
 - `/` focuses Home or Games search outside editable fields.
-- The left sidebar can collapse to an icon rail. Reorder its entries in Workspace.
+- The left sidebar keeps its full labels. Reorder its entries in Workspace. (The old Icon rail setting was removed in R8-04; a stored value is ignored and dropped.)
 - The toolbar star saves an http(s) bookmark. Home and the palette open the bookmark list.
 - The split button displays the active tab and another open tab. Drag the separator,
   or focus it and use Left/Right. Clicking the button again restores one pane.

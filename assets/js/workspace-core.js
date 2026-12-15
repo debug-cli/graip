@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const variables = ['--bg','--bg-2','--bg-3','--bg-4','--bg-5','--border','--border-2','--border-3','--border-4','--text','--bright-text','--accent','--accent-2'];
-  const defaults = { theme:'midnight', collapsed:false, order:[], sleep:'Off', look:'Existing', accent:'#a78bfa', advanced:{}, glass:false, liquid:false, background:'None', backgroundColor:'#171225', snow:false, density:35, font:'', shortcuts:true, clock:true, todo:true, notes:true, calc:false, timer:false, calendar:false, pill:false, widgets:{}, bookmarks:[], todos:[], note:'', recents:[], presets:[], searchTemplate:'https://google.com/search?q=%s', hideAway:false, disguiseTitle:'Document', disguiseIcon:'https://docs.google.com/favicon.ico', masking:0, tourDone:false };
+  const defaults = { theme:'midnight', order:[], sleep:'Off', look:'Existing', accent:'#a78bfa', advanced:{}, glass:false, liquid:false, background:'None', backgroundColor:'#171225', snow:false, density:35, font:'', shortcuts:true, clock:true, todo:true, notes:true, calc:false, timer:false, calendar:false, pill:false, widgets:{}, bookmarks:[], todos:[], note:'', recents:[], presets:[], searchTemplate:'https://google.com/search?q=%s', hideAway:false, disguiseTitle:'Document', disguiseIcon:'https://docs.google.com/favicon.ico', masking:0, tourDone:false };
   const engines = { Google:'https://google.com/search?q=%s', Bing:'https://bing.com/search?q=%s', DuckDuckGo:'https://duckduckgo.com/?q=%s', Brave:'https://search.brave.com/search?q=%s', Startpage:'https://www.startpage.com/sp/search?query=%s', Ecosia:'https://www.ecosia.org/search?q=%s', Wikipedia:'https://en.wikipedia.org/w/index.php?search=%s', Qwant:'https://www.qwant.com/?q=%s' };
   const color = x => typeof x === 'string' && /^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(x);
   const text = (x,n=200) => typeof x === 'string' && x.length <= n && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(x);
@@ -82,9 +82,25 @@
   }
   function plain(x) { return x !== null && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).every(k => !['__proto__','constructor','prototype'].includes(k)); }
   function validLook(x) { return plain(x) && Object.entries(x).every(([k,v]) => lookKeys.includes(k) && valid(k,v)); }
-  function validate(x) { return plain(x) && Object.entries(x).every(([k,v]) => valid(k,v)); }
+  // R8-04: the Icon rail setting is retired. Its stored key is ignored on read and on import, and
+  // migrateRaw() rewrites storage once, so an old value never resets the other preferences.
+  const RETIRED_KEYS = ['collapsed'];
+  function withoutRetired(x) {
+    if (!plain(x)) return x;
+    const kept = Object.assign({}, x);
+    RETIRED_KEYS.forEach((k) => { delete kept[k]; });
+    return kept;
+  }
+  function migrateRaw(raw) {
+    try {
+      const x = JSON.parse(raw);
+      if (plain(x) && RETIRED_KEYS.some((k) => Object.prototype.hasOwnProperty.call(x, k))) return JSON.stringify(withoutRetired(x));
+    } catch (_) { /* not JSON: nothing to migrate */ }
+    return null;
+  }
+  function validate(x) { const y = withoutRetired(x); return plain(y) && Object.entries(y).every(([k,v]) => valid(k,v)); }
   const clone = (x) => (typeof structuredClone === 'function' ? structuredClone(x) : JSON.parse(JSON.stringify(x)));
-  function parse(raw) { try { const x = JSON.parse(raw); return validate(x) ? Object.assign(clone(defaults),x) : clone(defaults); } catch (_) { return clone(defaults); } }
+  function parse(raw) { try { const x = withoutRetired(JSON.parse(raw)); return validate(x) ? Object.assign(clone(defaults),x) : clone(defaults); } catch (_) { return clone(defaults); } }
   function palette(accent, light) {
     if (!color(accent)) throw Error('Invalid accent');
     const mix = (a,b,t) => '#'+[1,3,5].map(i => Math.round(parseInt(a.slice(i,i+2),16)*(1-t)+parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('');
@@ -142,7 +158,37 @@
     if (typeof input.addEventListener === 'function') input.addEventListener('change', sync);
     return input;
   }
-  const api = {defaults,variables,engines,valid,validate,parse,palette,search,shouldSleep,mask,encode,decode,lookKeys,url,icon,isPlayLaunch,resolvePlayTarget,GAME_ROOTS,welcomeState,decorateSwitch};
+  // R8-06 / CR-38: the one Settings switch renderer. It builds the .switch markup (label > checkbox
+  // + .slider > .circle), so every Settings toggle has the same height, role and keyboard handling.
+  // Space toggles a checkbox natively; Enter is added here, because a checkbox does not toggle on Enter.
+  function buildSwitch(doc, options) {
+    const opts = options || {};
+    const label = doc.createElement('label');
+    label.className = 'switch';
+    const input = doc.createElement('input');
+    input.setAttribute('type', 'checkbox');
+    input.checked = !!opts.checked;
+    if (opts.id) input.id = opts.id;
+    input.setAttribute('aria-label', opts.label || opts.id || 'Setting');
+    const slider = doc.createElement('div');
+    slider.className = 'slider';
+    const circle = doc.createElement('div');
+    circle.className = 'circle';
+    slider.append(circle);
+    label.append(input, slider);
+    decorateSwitch(input);
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || input.disabled) return;
+      event.preventDefault();
+      input.checked = !input.checked;
+      // a checkbox fires change for Space; Enter gets the same change, through the same handler.
+      if (typeof input.onchange === 'function') input.onchange({ type: 'change', target: input });
+    });
+    // onchange, like the rest of the Settings controls (the fake DOM in the tests only sees this form).
+    if (typeof opts.onChange === 'function') input.onchange = () => opts.onChange(input.checked);
+    return { label, input };
+  }
+  const api = {defaults,variables,engines,valid,validate,parse,palette,search,shouldSleep,mask,encode,decode,lookKeys,url,icon,isPlayLaunch,resolvePlayTarget,GAME_ROOTS,welcomeState,decorateSwitch,buildSwitch,withoutRetired,migrateRaw};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.GraipWorkspaceCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -228,7 +228,8 @@
     if (entry.type === "workspace") {
       try {
         const core = global.GraipWorkspaceCore;
-        const imported = typeof raw === "string" ? JSON.parse(raw) : raw;
+        // R8-04: a retired key from an old backup is dropped here, so the import is not refused.
+        const imported = core ? core.withoutRetired(typeof raw === "string" ? JSON.parse(raw) : raw) : null;
         if (!core || !core.validate(imported) || JSON.stringify(imported).length > 48000) {
           return { ok: false, reason: "invalid workspace preferences" };
         }

@@ -5,6 +5,8 @@
   if (!C || !d || !d.addEventListener || !root.addEventListener) return;
   let prefs;
   try { prefs = C.parse(root.localStorage.getItem('graip_workspace')); } catch (_) { prefs = C.parse(''); }
+  // R8-04: rewrite a stored Icon rail value once, so it is not kept around.
+  try { const migrated = C.migrateRaw(root.localStorage.getItem('graip_workspace')); if (migrated) root.localStorage.setItem('graip_workspace', migrated); } catch (_) { /* blocked storage */ }
   // O1-02: recorded on every load (not only the first run), so "returning" stays accurate.
   let welcome = { returning: false, title: 'Welcome to graip' };
   try { welcome = C.welcomeState(root.localStorage, root.sessionStorage, Date.now()); } catch (_) { /* plain title */ }
@@ -88,11 +90,23 @@
     d.body.append(box); box.showModal(); return box;
   }
   function field(parent,label,control) { const row = el('label',null,{class:'ws-field'}); row.append(el('span',label),control); parent.append(row); return control; }
+  // R8-06 / CR-38: a Settings switch is built by the shared renderer and mounted through a slot.
+  // The row is a div, not a label, so the switch label is not nested inside another label.
+  function switchField(parent,label,id,checked,onChange) {
+    const sw = C.buildSwitch(root.document,{id,label,checked,onChange});
+    const row = el('div',null,{class:'ws-field ws-field-switch'});
+    const text = el('label',label,{for:id});
+    const slot = el('div',null,{class:'graip-toggle-slot','data-slot':id});
+    slot.append(sw.label);
+    row.append(text,slot);
+    parent.append(row);
+    return sw.input;
+  }
   function input(type,value) { const n = el('input',null,{type}); n.value = value; return n; }
   function select(values,value) { const n = el('select'); values.forEach(v => n.append(el('option',v,{value:v}))); n.value = value; return n; }
   function setting(parent,key,label,options) {
     let n;
-    if (typeof prefs[key] === 'boolean') { n = input('checkbox',''); n.checked = prefs[key]; n.classList.add('graip-switch'); C.decorateSwitch(n); }
+    if (typeof prefs[key] === 'boolean') { n = switchField(parent,label,'ws-setting-'+key,prefs[key]); }
     else if (options) n = select(options,prefs[key]);
     else n = input(['accent','backgroundColor'].includes(key) ? 'color' : ['density','masking'].includes(key) ? 'range' : 'text',prefs[key]);
     if (key === 'density') { n.min=5; n.max=100; }
@@ -103,10 +117,10 @@
       if (!n.reportValidity() || !save(key,value)) return;
       L('appearance set',{key});
       applyAppearance(); renderHome();
-      if (key === 'collapsed') applySidebar();
       if (key === 'hideAway' && !value) uncover();
     };
-    field(parent,label,n); return n;
+    if (typeof prefs[key] !== 'boolean') field(parent,label,n);
+    return n;
   }
   function openSettings(section) {
     const w = host(); if (w !== root) return w.GraipWorkspace.openSettings(section);
@@ -263,13 +277,13 @@
     const live=el('p','',{id:'ws-status',role:'status'});panel.append(live);
     function group(title){const n=el('section',null,{class:'ws-setting-group'});n.append(el('h2',title));panel.append(n);return n;}
     let g=group('Shell and navigation');
-    setting(g,'collapsed','Icon rail'); setting(g,'sleep','Sleep inactive tabs',['Off','Auto','On']);g.append(el('p','Background frames unload after 10 minutes. Auto enables this only on devices reporting 4 GB memory or less. Unsaved page state may be lost.'));
+    setting(g,'sleep','Sleep inactive tabs',['Off','Auto','On']);g.append(el('p','Background frames unload after 10 minutes. Auto enables this only on devices reporting 4 GB memory or less. Unsaved page state may be lost.'));
     const order=el('div',null,{id:'ws-order'});g.append(order); renderOrder();
     g=group('Custom appearance');setting(g,'look','Palette mode',['Existing','Dark','Light','System']);setting(g,'accent','Accent color');
     const advanced=el('details');advanced.append(el('summary','Advanced CSS variables'));g.append(advanced);
     C.variables.forEach(k=>{const n=input('color',prefs.advanced[k]||C.palette(prefs.accent,prefs.look==='Light')[k]);field(advanced,k,n);n.onchange=()=>{save('advanced',{...prefs.advanced,[k]:n.value});applyAppearance();};});
     button('Clear variable overrides',()=>{save('advanced',{});applyAppearance();},advanced);
-    setting(g,'glass','Glass panels');const liquid=setting(g,'liquid','Liquid Glass (Chrome only)');if(!(root.GraipLiquid&&root.GraipLiquid.supported())){liquid.disabled=true;liquid.setAttribute('aria-describedby','ws-liquid-note');const note=el('p','Liquid Glass needs Chrome. It is off here and stays off.',{id:'ws-liquid-note',class:'ws-note'});g.append(note);}setting(g,'background','Home / new-tab background',['None','Color','Image']);setting(g,'backgroundColor','Background color');
+    setting(g,'glass','Glass panels');const liquid=setting(g,'liquid','Liquid Glass (Chrome only)');const liquidRow=liquid.closest('.ws-field');const liquidNote=el('p','',{id:'ws-liquid-note',class:'ws-note'});liquid.setAttribute('aria-describedby','ws-liquid-note');if(liquidRow&&liquidRow.parentNode)liquidRow.parentNode.insertBefore(liquidNote,liquidRow.nextSibling);else g.append(liquidNote);const showLiquidNote=()=>{const why=root.GraipLiquid?root.GraipLiquid.reason():'';liquidNote.textContent=why;liquidNote.hidden=!why;};showLiquidNote();if(!(root.GraipLiquid&&root.GraipLiquid.supported())){liquid.disabled=true;}liquid.addEventListener('change',showLiquidNote);setting(g,'background','Home / new-tab background',['None','Color','Image']);setting(g,'backgroundColor','Background color');
     const image=input('file','');image.accept='image/png,image/jpeg,image/webp,image/gif';field(g,'Background image (device only, max 8 MB)',image);
     image.onchange=async()=>{const file=image.files[0];if(!file)return;if(file.size>8*1024*1024||!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){status('Choose a PNG, JPEG, WebP or GIF under 8 MB.');return;}try{await imageStore('put',file);save('background','Image');applyAppearance();status('Image saved only on this device.');}catch(e){status(e.message);}};
     button('Delete stored image',async()=>{try{await imageStore('delete');save('background','None');applyAppearance();status('Stored image deleted.');}catch(e){status(e.message);}},g);
@@ -302,7 +316,7 @@
     function renderPresets(){presets.replaceChildren();prefs.presets.forEach((p)=>{const row=el('div',null,{class:'ws-row'});const applyBtn=button('Apply '+p.name,()=>{Object.entries(p.look).forEach(([k,v])=>save(k,v));applyAppearance();L('preset apply');},row);applyBtn.setAttribute('data-log-label','apply preset');const delP=button('Delete '+p.name,()=>{if(update('presets',l=>l.filter(x=>x.name!==p.name))){L('preset delete');renderPresets();}},row);delP.setAttribute('data-log-label','delete preset');presets.append(row);});}
   }
   let navEntries=[];
-  function applySidebar(){const nav=$('body > nav');if(!nav)return;nav.classList.add('ws-sidebar');nav.classList.toggle('ws-rail',prefs.collapsed);const ul=nav.querySelector('ul');const indices=[...prefs.order.filter(i=>i<navEntries.length),...navEntries.map((_,i)=>i).filter(i=>!prefs.order.includes(i))];indices.forEach(i=>{if(navEntries[i])ul.append(navEntries[i]);});const toggle=$('#ws-collapse');if(toggle){toggle.textContent=prefs.collapsed?'»':'«';toggle.setAttribute('aria-expanded',String(!prefs.collapsed));if(toggle.dataset.collapseLogged!==String(prefs.collapsed)){toggle.dataset.collapseLogged=String(prefs.collapsed);L('sidebar collapse',{collapsed:prefs.collapsed});}}}
+  function applySidebar(){const nav=$('body > nav');if(!nav)return;nav.classList.add('ws-sidebar');nav.classList.remove('ws-rail');const ul=nav.querySelector('ul');const indices=[...prefs.order.filter(i=>i<navEntries.length),...navEntries.map((_,i)=>i).filter(i=>!prefs.order.includes(i))];indices.forEach(i=>{if(navEntries[i])ul.append(navEntries[i]);});const toggle=$('#ws-collapse');if(toggle){toggle.textContent=prefs.collapsed?'»':'«';toggle.setAttribute('aria-expanded',String(!prefs.collapsed));if(toggle.dataset.collapseLogged!==String(prefs.collapsed)){toggle.dataset.collapseLogged=String(prefs.collapsed);L('sidebar collapse',{collapsed:prefs.collapsed});}}}
   // O1-05: transform and opacity only. Labels slide in on expand; icons settle on collapse.
   // Reduced Motion (app toggle or OS) skips it. Nothing is left set after it finishes.
   function animateSidebar(wasCollapsed){
@@ -468,7 +482,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
     const keys=[['shortcuts','Bookmarks'],['clock','Clock'],['todo','To-do'],['notes','Notes'],['calc','Calculator'],['timer','Timer'],['calendar','Calendar'],['pill','Top-center clock pill']];
     const boxes={};
     const setOne=(k,on)=>{boxes[k].checked=on;save(k,on);};
-    keys.forEach(([k,label])=>{const cb=input('checkbox','');cb.checked=!!prefs[k];cb.classList.add('graip-switch');C.decorateSwitch(cb);cb.onchange=()=>{save(k,cb.checked);renderHome();renderPill();L('tile toggle',{key:k,on:cb.checked});};boxes[k]=field(list,label,cb);});
+    keys.forEach(([k,label])=>{const cb=switchField(list,label,'ws-tile-'+k,!!prefs[k],(on)=>{save(k,on);renderHome();renderPill();L('tile toggle',{key:k,on});});boxes[k]=cb;});
     box.append(list);
     const row=el('div',null,{class:'ws-tile-editor-actions'});
     button('Show all',()=>{keys.forEach(([k])=>setOne(k,true));renderHome();renderPill();L('tiles show all');},row);

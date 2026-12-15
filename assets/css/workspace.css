@@ -300,3 +300,8 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 .ws-cal-dow { opacity:.7; }
 .ws-cal-today { background:var(--accent, #a78bfa); color:#0b0814; font-weight:600; }
 
+/* R8-03: the assistant orb is a phone-tier element (mobile.css is not loaded on the home page, so the rule lives here).
+   Above the phone width (641px) it is hidden, so it never shows on desktop or tablet. cursor.js also skips it there. */
+@media (min-width: 641px) {
+  html body #cursor-thank-you-zxs { display:none !important; }
+}

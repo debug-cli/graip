@@ -399,7 +399,7 @@ test("the release version is v3 'roots' everywhere the shell writes it", () => {
 
   // the shell cache name carries the release so a new build retires the old one
   const worker = read("sw.js");
-  assert.match(worker, /const SHELL_CACHE = "graip-shell-v17";/);
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v18";/);
   assert.match(worker, /"\/assets\/img\/fav\.png"/);
   assert.match(worker, /"\/assets\/img\/fav\.svg"/);
   assert.match(worker, /"\/assets\/img\/fav\.png\?v=12"/);

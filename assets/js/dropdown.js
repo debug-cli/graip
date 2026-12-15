@@ -113,8 +113,10 @@ const wispPresets = GraipWisp.PRESETS;
 // the failover pool already used it.
 function wispPresetList() {
   const local = typeof GraipWisp.localPreset === "function" ? GraipWisp.localPreset() : null;
+  // R8-05: Auto is the first entry. It is not a server; it selects the fastest one on each load.
+  const auto = { id: GraipWisp.AUTO_ID, name: GraipWisp.AUTO_NAME, url: GraipWisp.AUTO_ID };
   const seen = new Set();
-  return [local, ...wispPresets].filter((preset) => {
+  return [auto, local, ...wispPresets].filter((preset) => {
     if (!preset || seen.has(preset.url)) return false;
     seen.add(preset.url);
     return true;
@@ -207,6 +209,18 @@ function selectWisp(option) {
 
   const preset = wispSelectablePresets.find((entry) => entry.name === option);
   if (!preset) return;
+
+  if (preset.id === GraipWisp.AUTO_ID) {
+    // Auto is a selection, not a server: save it and let the next load pick the fastest one.
+    localStorage.setItem(GraipWisp.KEYS.preset, GraipWisp.AUTO_ID);
+    GraipWisp.resetCache();
+    updateWispSelector();
+    if (typeof GraipLog !== "undefined" && GraipLog && typeof GraipLog.info === "function") {
+      GraipLog.info("wisp", "auto server selected", {});
+    }
+    setWispStatus("Auto selected; reload Graip to pick the fastest server");
+    return;
+  }
 
   const url = GraipWisp.setActiveServer(preset.url);
   if (!url) return;
