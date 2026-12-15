@@ -120,9 +120,6 @@ second).
 ├── LICENSE                              AGPL-3.0
 ├── .gitignore                   41
 ├── docs/
-│   ├── research/
-│   │   └── public-wisp-servers-technical-data.md
-│   │                                        user-supplied Wisp source; candidates are unverified
 │   └── superpowers/plans/
 │       └── 2026-10-03-curl-60-wisp-scramjet-diagnosis.md
 │                                            historical investigation plan (curl 60 / Wisp)
@@ -801,13 +798,7 @@ timeout, `libcurl_abort` path).
 - Endpoint URLs must end with `/`. `normalizeWispUrl()` enforces it.
 - Public endpoints are community-run and may vanish: never describe them as official, always keep the
   failover path working, and never write a successful probe back over the user's saved choice.
-- `docs/research/public-wisp-servers-technical-data.md` is a user-supplied source, not a live
-  inventory. Its table mixes plausible WSS candidates with documentation placeholders, `127.0.0.1`,
-  a Val Town username template, and unrelated OpenWISP telemetry APIs. Do not add placeholders or
-  OpenWISP sockets as Wisp routes. The source associates `lunaron.top` with C2 use; it is intentionally
-  omitted pending independent review. The five added candidates (Wisp Network, WebMC, Crllect Proxy,
-  Crllect Backend, Val Town) are not independently live-probed here and must pass the strict runtime
-  handshake before any traffic uses them. Never describe them as confirmed-live or reliable.
+- Wisp routes are maintainer-curated. Never add documentation placeholders, `127.0.0.1` or other loopback addresses, template hosts, or non-Wisp telemetry WebSockets as routes. Every route must pass the strict Wisp v1 handshake check before any traffic uses it, and never describe a route as confirmed-live or reliable.
 
 ---
 
@@ -1392,7 +1383,7 @@ Kept for context; the authoritative list is `README.md` → FORK NOTICE.
 
 - Rebranded Cherri → graip (display text, storage keys, globals, titles); default theme `midnight`.
 - Wisp handling: strict Wisp v1 frame probing, 100+ selectable candidates, pooled failover that never
-  overwrites the user's choice, `chosen → fallback` labelling. Five user-supplied candidates are
+  overwrites the user's choice, `chosen → fallback` labelling. Candidates are
   unverified until a runtime handshake succeeds.
 - TLS failures classified and retried (curl 7/35/60) with explanations; verification stays on.
 - libcurl.js 0.7.5 + libcurl-transport 2.0.6, with a load timeout and `libcurl_abort` handling.

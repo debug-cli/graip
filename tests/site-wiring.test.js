@@ -260,6 +260,16 @@ test("the shell document head is well formed and does not load anything twice", 
   }
 });
 
+test("no shipped document names the Wisp research source", () => {
+  const banned = [["docs", "research"].join("/"), ["supplied", "research"].join(" "), ["Lunar", "on"].join("")];
+  for (const file of ["README.md", "AGENTS.md", "index.html"]) {
+    const text = read(file).toLowerCase();
+    for (const term of banned) {
+      assert.equal(text.includes(term.toLowerCase()), false, `${file} must not mention ${term}`);
+    }
+  }
+});
+
 test("the release version is v3 'roots' everywhere the shell writes it", () => {
   const home = read("index.html");
 
@@ -303,7 +313,6 @@ test("the release version is v3 'roots' everywhere the shell writes it", () => {
     "Support logs",
     "Offline shell",
     "Wisp routes",
-    "Research archive",
     "Dated releases",
     "Homepage branding",
     "Graip favicon (PR #10)",
@@ -317,7 +326,7 @@ test("the release version is v3 'roots' everywhere the shell writes it", () => {
     assert.ok(changelog.includes(url), `README changelog does not link PR #${number}`);
     assert.ok(updates.includes(url), `Settings Updates does not link PR #${number}`);
   }
-  assert.ok(updates.includes("C2-associated Lunaron"), "Settings Updates includes the Wisp-source exclusion note");
+  assert.ok(updates.includes("Each route must pass a valid binary Wisp v1 CONTINUE frame on stream 0"), "Settings Updates states the Wisp handshake rule");
 
   const previousReleaseStart = readme.indexOf('### v2.0.0 "juice"');
   const previousReleaseEnd = readme.indexOf("## Credits", previousReleaseStart);

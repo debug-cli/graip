@@ -683,9 +683,7 @@
                         <b>Offline shell</b><br>
                         • The shell cache is now graip-shell-v10 so updated assets replace the previous cached shell.<br><br>
                         <b>Wisp routes</b><br>
-                        • Add Wisp Network, WebMC, Crllect Proxy, Crllect Backend, and Val Town as selectable candidates. Each route must pass a valid binary Wisp v1 CONTINUE frame; the candidates are not independently live-verified. Exclude the source's C2-associated Lunaron entry, placeholders, and unrelated OpenWISP telemetry.<br><br>
-                        <b>Research archive</b><br>
-                        • Preserve the supplied technical data in docs/research/public-wisp-servers-technical-data.md and document its limitations for future maintainers.<br><br>
+                        • Wisp routes are added as selectable candidates. Each route must pass a valid binary Wisp v1 CONTINUE frame on stream 0 before it is used.<br><br>
                         <b>Dated releases</b><br>
                         • README release entries now include introduction dates and complete version notes; AGENTS.md records the release and PR-title rules.<br><br>
                         <b>Homepage branding</b><br>
