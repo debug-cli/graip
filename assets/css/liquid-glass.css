@@ -2,8 +2,9 @@
  * Only when html.ws-liquid is set by assets/js/liquid-glass.js (the setting is on, the browser blurs,
  * and the system does not ask for reduced transparency). With it off, the theme styles apply unchanged.
  * The blur, tint and highlight come from CSS variables that the preset and sliders set (--lg-blur, --lg-tint).
- * Chromium adds the refraction class (html.ws-liquid-refract), which sets an SVG url() filter defined in
- * index.html. Every other browser keeps the blur-only rule below, which is the fallback. */
+ * Chromium adds the refraction class (html.ws-liquid-refract). Each target then gets its own bezel filter through
+ * the --lg-refract variable (assets/js/liquid-glass.js), and the neutral filter in index.html is the fallback.
+ * Every other browser keeps the blur-only rule below. */
 html.ws-liquid #ws-pill,
 html.ws-liquid .searchathome,
 html.ws-liquid .graip-bubble,
@@ -42,8 +43,8 @@ html.ws-liquid.ws-liquid-refract #searchbar,
 html.ws-liquid.ws-liquid-refract .tabs .tab,
 html.ws-liquid.ws-liquid-refract .tabs .newtab,
 html.ws-liquid.ws-liquid-refract .settings-container {
-  -webkit-backdrop-filter: url(#graip-lg) blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
-  backdrop-filter: url(#graip-lg) blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
+  -webkit-backdrop-filter: var(--lg-refract, url(#graip-lg)) blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
+  backdrop-filter: var(--lg-refract, url(#graip-lg)) blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
 }
 /* Low preset (static style): no backdrop-filter and no SVG filter at all, so nothing is recomputed per frame.
  * The lens look is baked in: a translucent tint, a gradient rim (lit top edge), an inner shadow along the bottom

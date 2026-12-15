@@ -36,11 +36,11 @@ function loadGlass(o) {
   const attrs = {};
   const props = {};
   const root = { classList: classList(opts.classes), style: { setProperty: (k, v) => { props[k] = v; } } };
-  const displace = { setAttribute: (k, v) => { attrs[k] = v; } };
+  const defs = { querySelector: () => null, appendChild() {}, removeChild() {} };
   const doc = {
     body: {},
     documentElement: root,
-    getElementById: (id) => (id === "graip-lg-displace" && opts.filter !== false ? displace : null),
+    getElementById: (id) => (id === "graip-lg-defs" && opts.filter !== false ? defs : null),
     querySelectorAll: () => [],
     addEventListener() {},
   };
@@ -129,23 +129,20 @@ test("R9-06: invalid tuning input is refused or clamped, never stored raw", () =
 test("R9-07: refraction is on in Balanced and High in Chromium, and off in Low, Firefox and Safari", () => {
   const balanced = loadGlass({});
   assert.equal(balanced.root.classList.contains("ws-liquid-refract"), true);
-  assert.equal(balanced.attrs.scale, "36", "the displacement scale follows the strength (60 x 0.6)");
   assert.equal(balanced.props["--lg-blur"], "16px");
   assert.equal(balanced.props["--lg-tint"], "29%");
 
   const high = loadGlass({ storage: { graip_workspace: JSON.stringify({ liquid: true }), graip_liquidPreset: "high" } });
   assert.equal(high.root.classList.contains("ws-liquid-refract"), true);
-  assert.equal(high.attrs.scale, "60");
 
   const low = loadGlass({ storage: { graip_workspace: JSON.stringify({ liquid: true }), graip_liquidPreset: "low" } });
   assert.equal(low.root.classList.contains("ws-liquid-refract"), false, "Low has no refraction");
   assert.equal(low.root.classList.contains("ws-liquid-lite"), true, "Low is the lite look");
-  assert.equal(low.attrs.scale, "0");
 
   assert.equal(loadGlass({ ua: FIREFOX }).root.classList.contains("ws-liquid-refract"), false, "Firefox keeps the blur only");
   assert.equal(loadGlass({ ua: SAFARI }).root.classList.contains("ws-liquid-refract"), false, "Safari keeps the blur only");
   assert.equal(loadGlass({ supportsUrl: false }).root.classList.contains("ws-liquid-refract"), false, "no url() support, no refraction");
-  assert.equal(loadGlass({ filter: false }).root.classList.contains("ws-liquid-refract"), false, "no filter in the page, no refraction");
+  assert.equal(loadGlass({ filter: false }).root.classList.contains("ws-liquid-refract"), false, "no defs list in the page, no refraction");
 });
 
 test("R9-06: the glass is off unless the pref is on, and the controls say why they are disabled", () => {

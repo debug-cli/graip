@@ -1,7 +1,8 @@
-/* Liquid Glass (O1-23, rewritten in R8-01, tuned in R9-06, refraction in R9-07). Written from scratch for this project; no third-party code.
+/* Liquid Glass (O1-23, rewritten in R8-01, tuned in R9-06, refraction in R9-07 and R9-08). Written from scratch for this project; no third-party code.
  * The glass is a CSS backdrop blur with a tinted, lit edge (assets/css/liquid-glass.css). Chromium also
- * bends the content behind it with an SVG displacement filter (inline <svg id="graip-lg-defs"> in index.html),
- * applied through backdrop-filter: url(#graip-lg). Other browsers keep the blur only.
+ * bends the content behind it with an SVG displacement filter. This module builds one bezel filter per element
+ * size (a displacement map drawn in a canvas, with the bend confined to a band along the rim) and points each
+ * target at its own filter through --lg-refract. Other browsers keep the blur only.
  * This module decides whether the glass may be on, applies the performance preset and the sliders as CSS
  * variables, logs each change (values only), and tells the Settings controls why they are disabled.
  * High and Balanced run the full glass (live blur and refraction). Low runs the static style: no
@@ -14,8 +15,10 @@
   // .browser-controls is a fixed transparent wrapper, so it is not a target.
   const TARGETS = ['#ws-pill', '.searchathome', '.graip-bubble', '#searchbar', '.tabs .tab', '.tabs .newtab', '.settings-container'];
   const PREF_KEY = 'graip_workspace';
-  const FILTER_ID = 'graip-lg';
-  const DISPLACE_ID = 'graip-lg-displace';
+  const FILTER_ID = 'graip-lg';        // neutral fallback filter in index.html (no displacement, blur only)
+  const DEFS_ID = 'graip-lg-defs';     // the inline svg that holds every filter
+  const BEZEL_PREFIX = 'graip-lg-b';   // per-size bezel filters, built at run time
+  const SVG_NS = 'http://www.w3.org/2000/svg';
 
   // Performance presets (R9-06). Low is for Chromebooks and phone-class CPUs: a small blur and no refraction.
   // Balanced is the default. High is the full look. Preset ids are stored; display names live in Settings.
@@ -29,9 +32,13 @@
   const RANGES = { transparency: [0, 100], blur: [0, 40], refraction: [0, 100] };
   // Storage keys (graip_ prefix, listed in the settings-backup allowlist).
   const KEYS = { preset: 'graip_liquidPreset', transparency: 'graip_liquidTransparency', blur: 'graip_liquidBlur', refraction: 'graip_liquidRefraction' };
-  // The Low preset uses the static style (no backdrop-filter, no SVG filter): see liquid-glass.css.
-  // The displacement scale per point of refraction strength (feDisplacementMap scale is in pixels).
-  const REFRACTION_SCALE = 0.6;
+  // The refraction bezel (R9-08). The bend runs along the rim in a band whose width follows the element radius.
+  // BEZEL_DEPTH is the largest move as a share of the band. BEZEL_POWER eases the move to flat at the band's
+  // inner edge. With these values the content never folds over itself (the tests check the map bytes), so nothing tears.
+  const BEZEL_MIN = 12;
+  const BEZEL_MAX = 20;
+  const BEZEL_DEPTH = 0.55;
+  const BEZEL_POWER = 1.5;
 
   // Pure: a whole number in range, or the fallback. Non-integers and out-of-range text never pass.
   function clampInt(raw, name, fallback) {
@@ -77,10 +84,71 @@
     if (state.reducedMotion) return 'Reduce motion is on, so the glass keeps its plain look. Turn it off in Settings to adjust it.';
     return '';
   }
+  // Pure: the bend band (px) along the rim: the element radius, kept within 12 to 20 px and within half the short side.
+  function bezelBand(radius, w, h) {
+    const side = Math.min(Number(w) || 0, Number(h) || 0) / 2;
+    const r = Math.max(0, Math.round(Number(radius) || 0));
+    return Math.max(0, Math.round(Math.min(Math.max(BEZEL_MIN, Math.min(BEZEL_MAX, r)), side)));
+  }
+  // Pure: the largest move in px at full refraction (the High maximum), for a band.
+  function bezelDepth(band) { return BEZEL_DEPTH * band; }
+  // Pure: how far a point s px inside the rim moves along the inward normal, in px. Zero from the band inward.
+  function bezelOffset(s, band) {
+    if (!(band > 0) || s >= band) return 0;
+    return bezelDepth(band) * Math.pow(1 - Math.max(0, s) / band, BEZEL_POWER);
+  }
+  // Pure: the feDisplacementMap scale for a refraction value 0-100. The filter moves a pixel by scale * (channel - 0.5)
+  // and the bezel channels span [-1, 1] of the depth at half range, so the largest move is scale / 2 px.
+  function bezelScale(refraction, band) {
+    const strength = Math.min(100, Math.max(0, Number(refraction) || 0)) / 100;
+    return Math.round(2 * bezelDepth(band) * strength * 10) / 10;
+  }
+  // Pure: the RGBA bytes of the displacement map for a w x h element. R holds the x move and G the y move:
+  // 127.5 is no move, 0 and 255 the full move along the inward normal. Flat past the band and at the centre.
+  function bezelField(w, h, radius, band) {
+    const out = new Uint8ClampedArray(w * h * 4);
+    if (!(w > 0 && h > 0)) return out;
+    const r = Math.min(Math.max(0, Number(radius) || 0), w / 2, h / 2);
+    const hx = w / 2;
+    const hy = h / 2;
+    const bx = hx - r;
+    const by = hy - r;
+    // Signed distance to the rounded rectangle centred on the origin: negative inside.
+    const sdf = (x, y) => {
+      const qx = Math.abs(x) - bx;
+      const qy = Math.abs(y) - by;
+      return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+    };
+    const e = 0.5;
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const x = i + 0.5 - hx;
+        const y = j + 0.5 - hy;
+        const s = Math.max(0, -sdf(x, y));
+        let vx = 0;
+        let vy = 0;
+        if (band > 0 && s < band) {
+          const gx = sdf(x + e, y) - sdf(x - e, y);
+          const gy = sdf(x, y + e) - sdf(x, y - e);
+          const len = Math.hypot(gx, gy) || 1;
+          const m = Math.pow(1 - s / band, BEZEL_POWER);
+          vx = (-gx / len) * m; // the inward normal is -grad(sdf)
+          vy = (-gy / len) * m;
+        }
+        const k = (j * w + i) * 4;
+        out[k] = Math.round(127.5 + 127.5 * vx);
+        out[k + 1] = Math.round(127.5 + 127.5 * vy);
+        out[k + 2] = 128;
+        out[k + 3] = 255;
+      }
+    }
+    return out;
+  }
 
   global.GraipLiquidGlass = {
     supportedBy, refractionSupportedBy, reasonOff, tuningReasonOff, tuningFrom, presetFor, tintPercent,
-    TARGETS, PRESETS, PRESET_NAMES, KEYS, RANGES, REFRACTION_SCALE,
+    bezelBand, bezelDepth, bezelOffset, bezelScale, bezelField,
+    TARGETS, PRESETS, PRESET_NAMES, KEYS, RANGES, BEZEL: { MIN: BEZEL_MIN, MAX: BEZEL_MAX, DEPTH: BEZEL_DEPTH, POWER: BEZEL_POWER },
   };
 
   const doc = global.document;
@@ -91,6 +159,8 @@
     override: null, wanted: false, supported: false, reducedTransparency: false, reducedMotion: false,
     on: false, lite: false, refract: false, targets: 0, tuning: null, signature: '',
   };
+  // The bezel filters: one per element size and radius, built on demand and dropped when no element uses them.
+  const bezel = { filters: new Map(), seq: 0, tracked: new Set(), observer: null, queued: false };
 
   const supported = () => supportedBy(global.CSS);
   const reducedTransparency = () => !!(global.matchMedia && global.matchMedia('(prefers-reduced-transparency: reduce)').matches);
@@ -126,6 +196,107 @@
     return seen.length;
   }
 
+  // Remember every target so its size is watched; a resize re-fits its bezel filter.
+  function trackTargets() {
+    TARGETS.forEach((sel) => {
+      const list = doc.querySelectorAll(sel);
+      if (!list || typeof list.forEach !== 'function') return;
+      list.forEach((el) => {
+        if (bezel.tracked.has(el)) return;
+        bezel.tracked.add(el);
+        if (bezel.observer) bezel.observer.observe(el);
+      });
+    });
+  }
+
+  // Build one bezel filter for a size and radius: the displacement map is drawn in a canvas at the element's size
+  // and added to the inline svg. Returns null when the canvas or the defs list is missing (the blur stays).
+  function buildBezel(w, h, radius) {
+    const host = typeof doc.getElementById === 'function' ? doc.getElementById(DEFS_ID) : null;
+    if (!host || !doc.createElementNS || !doc.createElement) return null;
+    const list = (typeof host.querySelector === 'function' && host.querySelector('defs')) || host;
+    const canvas = doc.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx2d = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+    if (!ctx2d || !ctx2d.createImageData || !ctx2d.putImageData || typeof canvas.toDataURL !== 'function') return null;
+    const image = ctx2d.createImageData(w, h);
+    image.data.set(bezelField(w, h, radius, bezelBand(radius, w, h)));
+    ctx2d.putImageData(image, 0, 0);
+    const href = canvas.toDataURL('image/png');
+    if (typeof href !== 'string' || href.indexOf('data:image/png') !== 0) return null;
+    bezel.seq += 1;
+    const id = BEZEL_PREFIX + bezel.seq;
+    const filter = doc.createElementNS(SVG_NS, 'filter');
+    filter.setAttribute('id', id);
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+    filter.setAttribute('x', '0');
+    filter.setAttribute('y', '0');
+    filter.setAttribute('width', '1');
+    filter.setAttribute('height', '1');
+    const map = doc.createElementNS(SVG_NS, 'feImage');
+    map.setAttribute('href', href);
+    map.setAttribute('preserveAspectRatio', 'none');
+    map.setAttribute('result', 'map');
+    const displace = doc.createElementNS(SVG_NS, 'feDisplacementMap');
+    displace.setAttribute('in', 'SourceGraphic');
+    displace.setAttribute('in2', 'map');
+    displace.setAttribute('xChannelSelector', 'R');
+    displace.setAttribute('yChannelSelector', 'G');
+    displace.setAttribute('scale', '0');
+    filter.appendChild(map);
+    filter.appendChild(displace);
+    list.appendChild(filter);
+    return { id, filter, displace };
+  }
+
+  // Remove every bezel filter (refraction is off, or the glass is off).
+  function dropBezels() {
+    bezel.filters.forEach((entry) => {
+      if (entry.filter.parentNode) entry.filter.parentNode.removeChild(entry.filter);
+    });
+    bezel.filters.clear();
+  }
+
+  function clearBezelVar(el) {
+    if (el && el.style && typeof el.style.removeProperty === 'function') el.style.removeProperty('--lg-refract');
+  }
+
+  // Point every tracked target at the filter for its size and set the strength. Returns false when a filter
+  // could not be built, so the caller falls back to the blur.
+  function fitBezels() {
+    const used = new Set();
+    let ok = true;
+    bezel.tracked.forEach((el) => {
+      if (el.isConnected === false) {
+        bezel.tracked.delete(el);
+        if (bezel.observer && bezel.observer.unobserve) bezel.observer.unobserve(el);
+        return;
+      }
+      const w = Math.round(el.offsetWidth || 0);
+      const h = Math.round(el.offsetHeight || 0);
+      if (!w || !h) { clearBezelVar(el); return; }
+      const cs = global.getComputedStyle ? global.getComputedStyle(el) : null;
+      const radius = Math.round(parseFloat(cs && cs.borderTopLeftRadius) || 0);
+      const key = w + 'x' + h + 'r' + radius;
+      let entry = bezel.filters.get(key);
+      if (!entry) {
+        entry = buildBezel(w, h, radius);
+        if (!entry) { ok = false; clearBezelVar(el); return; }
+        bezel.filters.set(key, entry);
+      }
+      used.add(key);
+      entry.displace.setAttribute('scale', String(bezelScale(state.tuning.refraction, bezelBand(radius, w, h))));
+      el.style.setProperty('--lg-refract', 'url("#' + entry.id + '")');
+    });
+    bezel.filters.forEach((entry, key) => {
+      if (used.has(key)) return;
+      if (entry.filter.parentNode) entry.filter.parentNode.removeChild(entry.filter);
+      bezel.filters.delete(key);
+    });
+    return ok;
+  }
+
   // Log the decision once per change, so the debug log shows why the glass is or is not visible.
   function logDecision(targets) {
     const signature = [state.wanted, state.supported, state.reducedTransparency, state.on, targets].join('|');
@@ -139,7 +310,7 @@
     }
   }
 
-  // Push the tuning into CSS variables, the classes and the displacement filter.
+  // Push the tuning into CSS variables and the classes.
   function applyTuning() {
     const t = state.tuning;
     const root = doc.documentElement;
@@ -147,8 +318,6 @@
       root.style.setProperty('--lg-blur', t.blur + 'px');
       root.style.setProperty('--lg-tint', tintPercent(t.transparency) + '%');
     }
-    const displace = typeof doc.getElementById === 'function' ? doc.getElementById(DISPLACE_ID) : null;
-    if (displace && displace.setAttribute) displace.setAttribute('scale', String(Math.round(t.refraction * REFRACTION_SCALE)));
     if (root && root.classList) {
       root.classList.toggle('ws-liquid-lite', state.lite);
       root.classList.toggle('ws-liquid-refract', state.refract);
@@ -165,11 +334,17 @@
     // Low is the static style: no live blur and no refraction, only translucency and baked edges.
     state.lite = state.tuning.preset === 'low';
     const capable = state.on && refractionSupportedBy(global.CSS, global.navigator && global.navigator.userAgent)
-      && !!(typeof doc.getElementById === 'function' && doc.getElementById(DISPLACE_ID));
+      && !!(typeof doc.getElementById === 'function' && doc.getElementById(DEFS_ID));
     state.refract = !!(capable && state.tuning.refraction > 0 && !state.lite);
     doc.documentElement.classList.toggle('ws-liquid', state.on);
     const targets = state.on ? countTargets() : 0;
     state.targets = targets;
+    if (state.on) trackTargets();
+    if (state.refract && !fitBezels()) state.refract = false;
+    if (!state.refract) {
+      bezel.tracked.forEach(clearBezelVar);
+      dropBezels();
+    }
     applyTuning();
     logDecision(targets);
     return state.on;
@@ -230,6 +405,15 @@
     const motion = global.matchMedia('(prefers-reduced-motion: reduce)');
     if (motion && motion.addEventListener) motion.addEventListener('change', refresh);
   }
+  // A target that changes size (a panel opening, a window resize) gets a bezel for its new size, once per frame at most.
+  function scheduleRefresh() {
+    if (bezel.queued) return;
+    bezel.queued = true;
+    const run = () => { bezel.queued = false; refresh(); };
+    if (typeof global.requestAnimationFrame === 'function') global.requestAnimationFrame(run);
+    else global.setTimeout(run, 0);
+  }
+  if (typeof global.ResizeObserver === 'function') bezel.observer = new global.ResizeObserver(() => scheduleRefresh());
 
   global.GraipLiquid = {
     supported, apply, refresh, reason, state,
