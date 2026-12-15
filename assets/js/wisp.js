@@ -26,133 +26,124 @@
   /**
    * Fallback pool, tried in order when the configured server does not answer.
    *
-   * Order matters: this is the order servers get probed in, so the publicly
-   * documented endpoints (the ones upstream Scramjet, libcurl.js and the Wisp
-   * docs point at) come first and community mirrors follow. Every entry is a
-   * *candidate*: a server is only used after it answered a real Wisp handshake.
+   * Order matters: this is the order servers get probed in. Servers verified live
+   * with a Wisp v1 handshake (2026-12-14) come first, then the other candidates
+   * that answered that check, then the candidates that did not answer from the
+   * test host (kept last, since they may be blocked on some networks). Every entry
+   * is a *candidate*: a server is only used after it answered a real Wisp handshake.
    */
   const PRESETS = [
-    {
-      id: "Mercury",
-      name: "Mercury (public demo)",
-      url: "wss://wisp.mercurywork.shop/",
-    },
+    // Verified live 2026-12-14 (Wisp v1 handshake). Mercury is the default.
+    { id: "Mercury", name: "Mercury (public demo)", url: "wss://wisp.mercurywork.shop/" },
+    { id: "Definitely Science 1", name: "Definitely Science 1", url: "wss://definitelyscience.com/wisp/" },
+    { id: "Definitely Science 4", name: "Definitely Science 4", url: "wss://lichology.com/wisp/" },
+    { id: "Definitely Science 3", name: "Definitely Science 3", url: "wss://mages.io/wisp/" },
+    { id: "Terbium 1", name: "Terbium 1", url: "wss://wisp.terbiumon.top/wisp/" },
+    { id: "WebMC", name: "WebMC", url: "wss://wisp.webmc.fun/" },
+
+    // Verified live 2026-12-14 (Wisp v1 handshake).
+    { id: "55gms.com", name: "55gms.com", url: "wss://55gms.com/wisp/" },
+    { id: "8080.testserver.vanilliaruntime.portal-network.com", name: "8080.testserver.vanilliaruntime.portal-network.com", url: "wss://8080.testserver.vanilliaruntime.portal-network.com/wisp/" },
+    { id: "admin.proxy.hydrovolter.com", name: "admin.proxy.hydrovolter.com", url: "wss://admin.proxy.hydrovolter.com/scramjet/wisp/" },
+    { id: "app-dry-waterfall-5636.fly.dev", name: "app-dry-waterfall-5636.fly.dev", url: "wss://app-dry-waterfall-5636.fly.dev/wisp/" },
+    { id: "arsenic.smartfoloo.space", name: "arsenic.smartfoloo.space", url: "wss://arsenic.smartfoloo.space/wisp/" },
+    { id: "athollcottage.com", name: "athollcottage.com", url: "wss://athollcottage.com/connection/" },
+    { id: "Bare Server (Fly.io)", name: "Bare Server (Fly.io)", url: "wss://bare-server.fly.dev/wisp/" },
+    { id: "BrowserJS (Railway)", name: "BrowserJS (Railway)", url: "wss://browserjs-production.up.railway.app/wisp/" },
+    { id: "businessschool.cc", name: "businessschool.cc", url: "wss://businessschool.cc/wisp/" },
+    { id: "cirrusbk6l.planet35.com", name: "cirrusbk6l.planet35.com", url: "wss://cirrusbk6l.planet35.com/w/" },
+    { id: "code.rishwanth.dev", name: "code.rishwanth.dev", url: "wss://code.rishwanth.dev/wisp/" },
+    { id: "crypto-college.cc", name: "crypto-college.cc", url: "wss://crypto-college.cc/wisp/" },
+    { id: "cyberacademy.forwarder-soft.com", name: "cyberacademy.forwarder-soft.com", url: "wss://cyberacademy.forwarder-soft.com/wisp/" },
+    { id: "daydreamx.pro", name: "daydreamx.pro", url: "wss://daydreamx.pro/wisp/" },
+    { id: "drifttt82.chickenkiller.com", name: "drifttt82.chickenkiller.com", url: "wss://drifttt82.chickenkiller.com/w/" },
+    { id: "edushasta.lol", name: "edushasta.lol", url: "wss://edushasta.lol/wisp/" },
+    { id: "EU Central", name: "EU Central", url: "wss://eu-central.wisp.q13x.com/" },
+    { id: "explorer.athom.lol", name: "explorer.athom.lol", url: "wss://explorer.athom.lol/wisp/" },
+    { id: "FlareOS Wisp Relay (Cloudflare Workers)", name: "FlareOS Wisp Relay (Cloudflare Workers)", url: "wss://flareos-wisp-relay.openfiddles.workers.dev/wisp/" },
+    { id: "flint7boq.irqsistemas.net", name: "flint7boq.irqsistemas.net", url: "wss://flint7boq.irqsistemas.net/w/" },
+    { id: "fulcrumtheatreinc.com", name: "fulcrumtheatreinc.com", url: "wss://fulcrumtheatreinc.com/wisp/" },
+    { id: "garbsoftball.com", name: "garbsoftball.com", url: "wss://garbsoftball.com/wisp/" },
+    { id: "gointospace.app", name: "gointospace.app", url: "wss://gointospace.app/wisp/" },
+    { id: "grades.aaravjuneja.com", name: "grades.aaravjuneja.com", url: "wss://grades.aaravjuneja.com/wisp/" },
+    { id: "holywisp.fracit.al", name: "holywisp.fracit.al", url: "wss://holywisp.fracit.al/" },
+    { id: "homeworkhelp.cc", name: "homeworkhelp.cc", url: "wss://homeworkhelp.cc/wisp/" },
+    { id: "hurt-agata-liventcord-api-7072e9a6.koyeb.app", name: "hurt-agata-liventcord-api-7072e9a6.koyeb.app", url: "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/" },
+    { id: "info.hotelsunrisegrand.com", name: "info.hotelsunrisegrand.com", url: "wss://info.hotelsunrisegrand.com/wisp/" },
+    { id: "info.shop1stoponline.com", name: "info.shop1stoponline.com", url: "wss://info.shop1stoponline.com/wisp/" },
+    { id: "info.videnom.com", name: "info.videnom.com", url: "wss://info.videnom.com/wisp/" },
+    { id: "inkmath.adijaya.id", name: "inkmath.adijaya.id", url: "wss://inkmath.adijaya.id/wisp/" },
+    { id: "linuxontab-net.fly.dev", name: "linuxontab-net.fly.dev", url: "wss://linuxontab-net.fly.dev/wisp/" },
+    { id: "petezahgames.com", name: "petezahgames.com", url: "wss://petezahgames.com/wisp/" },
+    { id: "pgis-wisp.getvoroa.com", name: "pgis-wisp.getvoroa.com", url: "wss://pgis-wisp.getvoroa.com/" },
+    { id: "pgis-wisp.joytree.site", name: "pgis-wisp.joytree.site", url: "wss://pgis-wisp.joytree.site/" },
+    { id: "scramjet-app-akilesh-him.wasmer.app", name: "scramjet-app-akilesh-him.wasmer.app", url: "wss://scramjet-app-akilesh-him.wasmer.app/wisp/" },
+    { id: "SE Asia", name: "SE Asia", url: "wss://se-asia.wisp.q13x.com/" },
+    { id: "shadow-3.swanndvr.net", name: "shadow-3.swanndvr.net", url: "wss://shadow-3.swanndvr.net/wisp/" },
+    { id: "shadow.curesoutpost.com", name: "shadow.curesoutpost.com", url: "wss://shadow.curesoutpost.com/wisp/" },
+    { id: "Shasta (Cloudflare Pages)", name: "Shasta (Cloudflare Pages)", url: "wss://shasta-dtg.pages.dev/wisp/" },
+    { id: "studyhub.asirargentina.com.ar", name: "studyhub.asirargentina.com.ar", url: "wss://studyhub.asirargentina.com.ar/wisp/" },
+    { id: "studyhub.colegioitalocomposto.cl", name: "studyhub.colegioitalocomposto.cl", url: "wss://studyhub.colegioitalocomposto.cl/wisp/" },
+    { id: "studyhub.kkmsilvia.com", name: "studyhub.kkmsilvia.com", url: "wss://studyhub.kkmsilvia.com/wisp/" },
+    { id: "studyworkandmore.uk", name: "studyworkandmore.uk", url: "wss://studyworkandmore.uk/wisp/" },
+    { id: "Superuser Wisp (Wasmer)", name: "Superuser Wisp (Wasmer)", url: "wss://superuser-wisp.wasmer.app/" },
+    { id: "terbiumon.top", name: "terbiumon.top", url: "wss://terbiumon.top/wisp/" },
+    { id: "tinf0il.site", name: "tinf0il.site", url: "wss://tinf0il.site/wisp/" },
+    { id: "tokyo.new-updates.info", name: "tokyo.new-updates.info", url: "wss://tokyo.new-updates.info/wisp/" },
+    { id: "truffled.lol", name: "truffled.lol", url: "wss://truffled.lol/wisp/" },
+    { id: "US East", name: "US East", url: "wss://us-east.wisp.q13x.com/" },
+    { id: "Vela Wisp (Render)", name: "Vela Wisp (Render)", url: "wss://vela-wisp.onrender.com/" },
+    { id: "Wisp (Wasmer)", name: "Wisp (Wasmer)", url: "wss://wisp-85822.wasmer.app/" },
+    { id: "Wisp Relay (Railway)", name: "Wisp Relay (Railway)", url: "wss://wisp-relay-production-193a5569.up.railway.app/" },
+    { id: "Wisp Server Python (Render)", name: "Wisp Server Python (Render)", url: "wss://wisp-server-python-1-nljh.onrender.com/" },
+    { id: "Wisp Server (Cloudflare Workers)", name: "Wisp Server (Cloudflare Workers)", url: "wss://wisp-server-workers.r58-factories.workers.dev/" },
+    { id: "Wisp Server (Wasmer)", name: "Wisp Server (Wasmer)", url: "wss://wisp-server.wasmer.app/" },
+    { id: "wisp.5-5d0.workers.dev", name: "wisp.5-5d0.workers.dev", url: "wss://wisp.5-5d0.workers.dev/" },
+    { id: "wisp.adonis.best", name: "wisp.adonis.best", url: "wss://wisp.adonis.best/wisp/" },
+    { id: "wisp.amdl.dev", name: "wisp.amdl.dev", url: "wss://wisp.amdl.dev/wisp/" },
+    { id: "wisp.anjomous.workers.dev", name: "wisp.anjomous.workers.dev", url: "wss://wisp.anjomous.workers.dev/" },
+    { id: "wisp.baby", name: "wisp.baby", url: "wss://wisp.baby/" },
+    { id: "wisp.chedar.dev", name: "wisp.chedar.dev", url: "wss://wisp.chedar.dev/" },
+    { id: "wisp.metallic.eu.org", name: "wisp.metallic.eu.org", url: "wss://wisp.metallic.eu.org/" },
+    { id: "zayds.wispbyte.app", name: "zayds.wispbyte.app", url: "wss://zayds.wispbyte.app/" },
+    { id: "lunar.asirargentina.com.ar", name: "lunar.asirargentina.com.ar", url: "wss://lunar.asirargentina.com.ar/w/" },
+    { id: "lunar.colegioitalocomposto.cl", name: "lunar.colegioitalocomposto.cl", url: "wss://lunar.colegioitalocomposto.cl/w/" },
+    { id: "lunar.kkmsilvia.com", name: "lunar.kkmsilvia.com", url: "wss://lunar.kkmsilvia.com/w/" },
+    { id: "lunaron.top", name: "lunaron.top", url: "wss://lunaron.top/wisp/" },
+    { id: "sciencenews.cc", name: "sciencenews.cc", url: "wss://sciencenews.cc/wisp/" },
+    { id: "sciencepark.cc", name: "sciencepark.cc", url: "wss://sciencepark.cc/wisp/" },
+    { id: "www.unitreview.website", name: "www.unitreview.website", url: "wss://www.unitreview.website/a/~w/" },
+
+    // Did not answer from the test host on 2026-12-14. Kept as last-resort candidates.
     { id: "Anura 1", name: "Anura 1", url: "wss://anura.pro/" },
     { id: "Phantom", name: "Phantom", url: "wss://phantom.lol/wisp/" },
-
-    // Both of these are advertised by community docs; the bare host and the
-    // /wisp/ path have each been the working one at different times, so try
-    // both instead of guessing.
     { id: "rhw", name: "RHW", url: "wss://wisp.rhw.one/" },
     { id: "rhw-wisp", name: "RHW (/wisp/)", url: "wss://wisp.rhw.one/wisp/" },
-
     { id: "Alu 1", name: "Alu 1", url: "wss://aluu.xyz/wisp/" },
     { id: "Alu 2", name: "Alu 2", url: "wss://freemathhw.xyz/wisp/" },
     { id: "Alu 3", name: "Alu 3", url: "wss://canvaslogin.org/wisp/" },
     { id: "Alu 4", name: "Alu 4", url: "wss://tnlnda.xyz/wisp/" },
-
-    {
-      id: "Incognito 1",
-      name: "Incognito 1",
-      url: "wss://incog.works/wisp/",
-    },
-    {
-      id: "Incognito 2",
-      name: "Incognito 2",
-      url: "wss://math.mathpuns.lol/wisp/",
-    },
-    {
-      id: "Incognito 3",
-      name: "Incognito 3",
-      url: "wss://math.americahistory.online/wisp/",
-    },
-    {
-      id: "Incognito 4",
-      name: "Incognito 4",
-      url: "wss://english.geniuslecture.club/wisp/",
-    },
-
-    {
-      id: "Definitely Science 1",
-      name: "Definitely Science 1",
-      url: "wss://definitelyscience.com/wisp/",
-    },
-    {
-      id: "Definitely Science 2",
-      name: "Definitely Science 2",
-      url: "wss://onlinegames.ro/wisp/",
-    },
-    {
-      id: "Definitely Science 3",
-      name: "Definitely Science 3",
-      url: "wss://mages.io/wisp/",
-    },
-    {
-      id: "Definitely Science 4",
-      name: "Definitely Science 4",
-      url: "wss://lichology.com/wisp/",
-    },
-
+    { id: "Incognito 1", name: "Incognito 1", url: "wss://incog.works/wisp/" },
+    { id: "Incognito 2", name: "Incognito 2", url: "wss://math.mathpuns.lol/wisp/" },
+    { id: "Incognito 3", name: "Incognito 3", url: "wss://math.americahistory.online/wisp/" },
+    { id: "Incognito 4", name: "Incognito 4", url: "wss://english.geniuslecture.club/wisp/" },
+    { id: "Definitely Science 2", name: "Definitely Science 2", url: "wss://onlinegames.ro/wisp/" },
     { id: "Anura 2", name: "Anura 2", url: "wss://adoptmy.baby/" },
     { id: "Anura 3", name: "Anura 3", url: "wss://wallstjournal.click/" },
     { id: "Anura 4", name: "Anura 4", url: "wss://mexicoon.top/" },
     { id: "Anura 5", name: "Anura 5", url: "wss://onlineosdev.nl/" },
     { id: "Anura 6", name: "Anura 6", url: "wss://swordartii.online/" },
-
-    {
-      id: "Terbium 1",
-      name: "Terbium 1",
-      url: "wss://wisp.terbiumon.top/wisp/",
-    },
-    {
-      id: "Terbium 2",
-      name: "Terbium 2",
-      url: "wss://quantumchemistry.club/wisp/",
-    },
-    {
-      id: "Terbium 3",
-      name: "Terbium 3",
-      url: "wss://explorechemistry.online/wisp/",
-    },
+    { id: "Terbium 2", name: "Terbium 2", url: "wss://quantumchemistry.club/wisp/" },
+    { id: "Terbium 3", name: "Terbium 3", url: "wss://explorechemistry.online/wisp/" },
     { id: "Terbium 4", name: "Terbium 4", url: "wss://webmath.help/wisp/" },
-
-    // User-provided research candidates; they were not live-probed here. The
-    // strict Wisp v1 handshake check below prevents unrelated WebSockets from
-    // being treated as usable routes.
-    {
-      id: "Wisp Network",
-      name: "Wisp Network (Eaglercraft)",
-      url: "wss://play.wispnetwork.org/",
-    },
-    { id: "WebMC", name: "WebMC", url: "wss://wisp.webmc.fun/" },
-    {
-      id: "Crllect Proxy",
-      name: "Crllect Proxy",
-      url: "wss://proxy.crllect.dev/wisp/",
-    },
-    {
-      id: "Crllect Backend",
-      name: "Crllect Backend",
-      url: "wss://backend.crllect.dev/wisp/",
-    },
-    {
-      id: "Val Town",
-      name: "Val Town (pycoder42)",
-      url: "wss://pycoder42--5d21a10c4c0811f1a553ee650bb23af1.web.val.run/",
-    },
-
+    { id: "Wisp Network", name: "play.wispnetwork.org", url: "wss://play.wispnetwork.org/" },
+    { id: "Crllect Proxy", name: "proxy.crllect.dev", url: "wss://proxy.crllect.dev/wisp/" },
+    { id: "Crllect Backend", name: "backend.crllect.dev", url: "wss://backend.crllect.dev/wisp/" },
+    { id: "Val Town", name: "pycoder42--5d21a10c4c0811f1a553ee650bb23af1.web.val.run", url: "wss://pycoder42--5d21a10c4c0811f1a553ee650bb23af1.web.val.run/" },
     { id: "Radius 1", name: "Radius 1", url: "wss://radiusproxy.app/wisp/" },
-    {
-      id: "Radius 1 (Adblock)",
-      name: "Radius 1 (Adblock)",
-      url: "wss://radiusproxy.app/adblock/",
-    },
+    { id: "Radius 1 (Adblock)", name: "Radius 1 (Adblock)", url: "wss://radiusproxy.app/adblock/" },
     { id: "Radius 2", name: "Radius 2", url: "wss://radiusowski.site/wisp/" },
-    {
-      id: "Radius 2 (Adblock)",
-      name: "Radius 2 (Adblock)",
-      url: "wss://radiusowski.site/adblock/",
-    },
+    { id: "Radius 2 (Adblock)", name: "Radius 2 (Adblock)", url: "wss://radiusowski.site/adblock/" },
   ];
 
   const KEYS = {
@@ -180,8 +171,8 @@
   };
 
   /**
-   * The endpoint used when the user has never chosen one. This is the public
-   * Wisp server that the upstream libcurl.js and Wisp documentation advertise.
+   * The endpoint used when the user has never chosen one: the first verified
+   * live public Wisp server in PRESETS.
    */
   const DEFAULT_URL = PRESETS[0].url;
 

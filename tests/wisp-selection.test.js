@@ -180,26 +180,37 @@ test("the_deployments_own_wisp_endpoint_is_selectable_but_not_probed_by_default"
   assert.equal(chosen.wisp.candidateList()[0], "wss://graip.example/wisp/");
 });
 
-test("pool_starts_with_the_publicly_documented_endpoints", () => {
+test("pool_starts_with_the_verified_live_endpoints", () => {
   const { wisp } = createHarness();
 
-  assert.equal(wisp.PRESETS[0].url, "wss://wisp.mercurywork.shop/");
-  assert.ok(wisp.PRESETS.some((preset) => preset.url === "wss://anura.pro/"));
-  const researchCandidates = [
-    "wss://play.wispnetwork.org/",
+  // 2026-12-14: six servers answered the strict handshake; they are tried first, Mercury being the default.
+  const verifiedLive = [
+    "wss://wisp.mercurywork.shop/",
+    "wss://definitelyscience.com/wisp/",
+    "wss://lichology.com/wisp/",
+    "wss://mages.io/wisp/",
+    "wss://wisp.terbiumon.top/wisp/",
     "wss://wisp.webmc.fun/",
-    "wss://proxy.crllect.dev/wisp/",
-    "wss://backend.crllect.dev/wisp/",
-    "wss://pycoder42--5d21a10c4c0811f1a553ee650bb23af1.web.val.run/",
   ];
-  for (const url of researchCandidates) {
-    assert.ok(wisp.PRESETS.some((preset) => preset.url === url), `missing research candidate ${url}`);
+  assert.equal(wisp.PRESETS[0].url, "wss://wisp.mercurywork.shop/");
+  // cross-realm arrays: compare through JSON
+  assert.deepEqual(JSON.parse(JSON.stringify(wisp.PRESETS.slice(0, verifiedLive.length).map((preset) => preset.url))), verifiedLive);
+  // 71 newly verified servers follow, then the 29 that did not answer, kept last and never removed.
+  assert.equal(wisp.PRESETS[6].url, "wss://55gms.com/wisp/");
+  assert.equal(wisp.PRESETS[76].url, "wss://www.unitreview.website/a/~w/");
+  assert.equal(wisp.PRESETS[77].url, "wss://anura.pro/");
+  assert.equal(wisp.PRESETS[105].url, "wss://radiusowski.site/adblock/");
+  const keptEndpoints = ["wss://play.wispnetwork.org/", "wss://proxy.crllect.dev/wisp/", "wss://backend.crllect.dev/wisp/", "wss://pycoder42--5d21a10c4c0811f1a553ee650bb23af1.web.val.run/"];
+  for (const url of keptEndpoints) {
+    assert.ok(wisp.PRESETS.some((preset) => preset.url === url), `missing preset ${url}`);
   }
-  assert.equal(wisp.PRESETS.length, 35);
+  assert.equal(wisp.PRESETS.length, 106);
+  assert.equal(new Set(wisp.PRESETS.map((preset) => preset.url)).size, wisp.PRESETS.length, "no duplicate URLs");
+  assert.equal(new Set(wisp.PRESETS.map((preset) => preset.id)).size, wisp.PRESETS.length, "ids are unique");
   assert.equal(
     wisp.PRESETS.some((preset) => /(?:example\.com|\.example|USERNAME|127\.0\.0\.1)/i.test(preset.url)),
     false,
-    "placeholder hosts and the source's localhost example are not public routes"
+    "placeholder hosts and example localhost addresses are not public routes"
   );
   // cross-realm arrays, so compare through JSON instead of deepStrictEqual
   const list = wisp.candidateList();

@@ -196,7 +196,7 @@ search engine.
   crash, and are forgotten when the window closes.
 - **Omnibox shortcuts** — `Ctrl/⌘+L` focus the address bar, `Ctrl/⌘+T` new tab, `Ctrl/⌘+W` close,
   `Ctrl/⌘+Shift+T` reopen, `Alt+←/→` history. Search bangs: `!g`, `!ddg`, `!b`, `!yt`, `!w`, `!gh`, `!r`.
-- **Wisp management built in** — 35+ selectable endpoint candidates, a strict Wisp v1 handshake check
+- **Wisp management built in** — 100+ selectable endpoint candidates, a strict Wisp v1 handshake check
   (not just "the socket opened"), automatic failover, and a picker that still shows *your* choice
   while a fallback is live (`Anura 1 → Phantom`).
 - **Honest error pages** — TLS failures (curl 35/60), unreachable routes (curl 7) and missing WASM

@@ -394,10 +394,10 @@ Storage owned: `decoy`, `graip_cloakProfile`, `graip_cloakTitle`, `graip_cloakIc
 
 Endpoint catalogue, protocol probe, failover, transport configuration, error classification.
 
-- `PRESETS`: **35** selectable endpoint candidates. Examples: `Mercury wss://wisp.mercurywork.shop/`,
-  `Anura 1 wss://anura.pro/`, `Phantom wss://phantom.lol/wisp/`, RHW, Radius and five candidates
-  from the user-supplied research note: Wisp Network, WebMC, Crllect Proxy, Crllect Backend and Val Town.
-  Those five were not live-probed here and are not guaranteed available. Plus `localPreset()`, which
+- `PRESETS`: **100+** selectable endpoint candidates, verified-live servers first (six answered the
+  strict handshake on 2026-12-14, Mercury first and the default), then 71 more that answered that check,
+  then 29 that did not answer from the test host, kept last. Examples: `Mercury wss://wisp.mercurywork.shop/`,
+  `Anura 1 wss://anura.pro/`, `Phantom wss://phantom.lol/wisp/`, RHW, Radius. Plus `localPreset()`, which
   offers `${ws(s)}://${location.host}/wisp/` when a deployment runs its own server.
 - `normalizeWispUrl(raw)`: adds the scheme if missing, forces a trailing `/`, rejects anything that is
   not `ws(s)://host/path/`. A URL without the trailing slash is not Wisp.
@@ -1391,7 +1391,7 @@ asserts the key.
 Kept for context; the authoritative list is `README.md` → FORK NOTICE.
 
 - Rebranded Cherri → graip (display text, storage keys, globals, titles); default theme `midnight`.
-- Wisp handling: strict Wisp v1 frame probing, 35 selectable candidates, pooled failover that never
+- Wisp handling: strict Wisp v1 frame probing, 100+ selectable candidates, pooled failover that never
   overwrites the user's choice, `chosen → fallback` labelling. Five user-supplied candidates are
   unverified until a runtime handshake succeeds.
 - TLS failures classified and retried (curl 7/35/60) with explanations; verification stays on.
