@@ -94,6 +94,20 @@
 </head>
 
 <body>
+    <!-- R9-07: Liquid Glass refraction. Edge-weighted displacement maps (flat centre, bent rim) for backdrop-filter: url(#graip-lg). Chromium only; other browsers use the blur. -->
+    <svg id="graip-lg-defs" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none">
+        <defs>
+            <filter id="graip-lg" color-interpolation-filters="sRGB" x="-5%" y="-5%" width="110%" height="110%">
+                <feImage href="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22100%22%20height%3D%22100%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23000%22%2F%3E%3Cstop%20offset%3D%220.16%22%20stop-color%3D%22%23808080%22%2F%3E%3Cstop%20offset%3D%220.84%22%20stop-color%3D%22%23808080%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23fff%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20fill%3D%22url%28%23g%29%22%2F%3E%3C%2Fsvg%3E" preserveAspectRatio="none" result="mapH"/>
+                <feImage href="data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22100%22%20height%3D%22100%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23000%22%2F%3E%3Cstop%20offset%3D%220.16%22%20stop-color%3D%22%23808080%22%2F%3E%3Cstop%20offset%3D%220.84%22%20stop-color%3D%22%23808080%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23fff%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20fill%3D%22url%28%23g%29%22%2F%3E%3C%2Fsvg%3E" preserveAspectRatio="none" result="mapV"/>
+                <feColorMatrix in="mapH" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="mapHR"/>
+                <feColorMatrix in="mapV" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="mapVG"/>
+                <feComposite in="mapHR" in2="mapVG" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="map"/>
+                <feDisplacementMap id="graip-lg-displace" in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+        </defs>
+    </svg>
+
     <button id="gohomeblock" onclick="navTo('home?launch=1')">
         <i class="ri-home-4-line"></i>
     </button>

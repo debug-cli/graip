@@ -143,5 +143,9 @@ test('R8-01: the glass CSS is a backdrop blur only under html.ws-liquid, with a 
   assert.ok(css.includes('html.ws-liquid .tabs .tab'), 'the tabs are styled under the root class');
   assert.ok(css.includes('backdrop-filter: blur('), 'the glass uses a backdrop blur');
   assert.ok(css.includes('@media (prefers-reduced-transparency: reduce)'), 'a reduced-transparency fallback exists');
-  assert.ok(!css.includes('url(#'), 'no SVG url() filter is referenced');
+  // R9-07: the SVG refraction filter is referenced only under the refraction class (Chromium), never in the blur base.
+  const refractAt = css.indexOf('html.ws-liquid.ws-liquid-refract');
+  const urlAt = css.indexOf('backdrop-filter: url(#graip-lg)', refractAt);
+  assert.ok(refractAt > 0 && urlAt > refractAt, 'the SVG filter declaration appears only in the refraction rule');
+  assert.ok(!css.slice(0, refractAt).includes('backdrop-filter: url(#'), 'the blur base has no SVG filter, so other browsers keep the blur');
 });

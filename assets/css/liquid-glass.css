@@ -1,9 +1,9 @@
-/* Liquid Glass (O1-23, R8-01, R9-02): a see-through backdrop blur with a light sheen and a lit edge.
+/* Liquid Glass (O1-23, R8-01, R9-02, R9-06, R9-07): a see-through backdrop blur with a light sheen and a lit edge.
  * Only when html.ws-liquid is set by assets/js/liquid-glass.js (the setting is on, the browser blurs,
  * and the system does not ask for reduced transparency). With it off, the theme styles apply unchanged.
- * Plain CSS, no SVG filter: the earlier url() filter rendered nothing in Chrome on Windows.
- * The tint is light and low-alpha so the blurred content behind shows through; the top edge and the
- * inner rim carry the highlight. */
+ * The blur, tint and highlight come from CSS variables that the preset and sliders set (--lg-blur, --lg-tint).
+ * Chromium adds the refraction class (html.ws-liquid-refract), which sets an SVG url() filter defined in
+ * index.html. Every other browser keeps the blur-only rule below, which is the fallback. */
 html.ws-liquid #ws-pill,
 html.ws-liquid .searchathome,
 html.ws-liquid .graip-bubble,
@@ -13,9 +13,9 @@ html.ws-liquid .tabs .newtab,
 html.ws-liquid .settings-container {
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 48%, rgba(255, 255, 255, 0.09) 100%),
-    color-mix(in srgb, var(--bg, #220f17) 18%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.08);
-  backdrop-filter: blur(24px) saturate(180%) brightness(1.08);
+    color-mix(in srgb, var(--bg, #220f17) var(--lg-tint, 29%), transparent);
+  -webkit-backdrop-filter: blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
+  backdrop-filter: blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-top-color: rgba(255, 255, 255, 0.5);
   box-shadow:
@@ -26,13 +26,36 @@ html.ws-liquid .settings-container {
 html.ws-liquid .graip-bubble {
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 100%),
-    color-mix(in srgb, var(--bg, #220f17) 16%, transparent);
+    color-mix(in srgb, var(--bg, #220f17) var(--lg-tint, 29%), transparent);
 }
 html.ws-liquid .tabs .tab.active,
 html.ws-liquid .tabs .tab:hover {
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.06) 100%),
     color-mix(in srgb, var(--bg-3, #3a2030) 30%, transparent);
+}
+/* Refraction (Chromium only): the same blur, with the displacement filter in front of it. */
+html.ws-liquid.ws-liquid-refract #ws-pill,
+html.ws-liquid.ws-liquid-refract .searchathome,
+html.ws-liquid.ws-liquid-refract .graip-bubble,
+html.ws-liquid.ws-liquid-refract #searchbar,
+html.ws-liquid.ws-liquid-refract .tabs .tab,
+html.ws-liquid.ws-liquid-refract .tabs .newtab,
+html.ws-liquid.ws-liquid-refract .settings-container {
+  -webkit-backdrop-filter: url(#graip-lg) blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
+  backdrop-filter: url(#graip-lg) blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
+}
+/* Lite (Low preset and small blur): a flat tint with a plain edge, no sheen and no rim highlight. */
+html.ws-liquid.ws-liquid-lite #ws-pill,
+html.ws-liquid.ws-liquid-lite .searchathome,
+html.ws-liquid.ws-liquid-lite .graip-bubble,
+html.ws-liquid.ws-liquid-lite #searchbar,
+html.ws-liquid.ws-liquid-lite .tabs .tab,
+html.ws-liquid.ws-liquid-lite .tabs .newtab,
+html.ws-liquid.ws-liquid-lite .settings-container {
+  background: color-mix(in srgb, var(--bg, #220f17) var(--lg-tint, 29%), transparent);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
 }
 /* A solid fallback for the reduced-transparency setting: the glass is not drawn at all. */
 @media (prefers-reduced-transparency: reduce) {

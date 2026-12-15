@@ -105,6 +105,34 @@
     return sw.input;
   }
   function input(type,value) { const n = el('input',null,{type}); n.value = value; return n; }
+  // R9-06: Liquid Glass presets and sliders. Each control reads the stored tuning, is disabled with a
+  // visible reason when the glass is off or gated, and writes through GraipLiquid.setTuning (values logged).
+  function liquidTuning(g,toggle){
+    const api=root.GraipLiquid; if(!api||!api.setTuning||!api.tuning) return;
+    const names={low:'Low (Chromebook)',balanced:'Balanced',high:'High',custom:'Custom'};
+    const preset=el('select',null,{id:'ws-liquid-preset','aria-label':'Liquid Glass preset'});
+    Object.keys(names).forEach(k=>preset.append(el('option',names[k],{value:k})));
+    field(g,'Performance preset',preset);
+    const rows=[['transparency','Transparency',0,100],['blur','Blur (px)',0,40],['refraction','Refraction strength',0,100]];
+    const sliders={};
+    rows.forEach(([k,label,min,max])=>{
+      const r=input('range','');r.min=String(min);r.max=String(max);r.step='1';r.id='ws-liquid-'+k;r.setAttribute('aria-label',label);
+      field(g,label,r);sliders[k]=r;
+      r.addEventListener('input',()=>{api.setTuning(k,Number(r.value));sync();});
+    });
+    preset.addEventListener('change',()=>{api.setTuning('preset',preset.value);sync();});
+    const note=el('p','',{id:'ws-liquid-tune-note',class:'ws-note'});
+    g.append(note);
+    function sync(){
+      const t=api.tuning();const why=api.tuningReason();const off=!!why;
+      preset.value=t.preset;
+      rows.forEach(([k])=>{sliders[k].value=String(t[k]);sliders[k].disabled=off;});
+      preset.disabled=off;
+      note.textContent=why;note.hidden=!why;
+    }
+    if(toggle)toggle.addEventListener('change',sync);
+    sync();
+  }
   function select(values,value) { const n = el('select'); values.forEach(v => n.append(el('option',v,{value:v}))); n.value = value; return n; }
   function setting(parent,key,label,options) {
     let n;
@@ -285,7 +313,7 @@
     const advanced=el('details');advanced.append(el('summary','Advanced CSS variables'));g.append(advanced);
     C.variables.forEach(k=>{const n=input('color',prefs.advanced[k]||C.palette(prefs.accent,prefs.look==='Light')[k]);field(advanced,k,n);n.onchange=()=>{save('advanced',{...prefs.advanced,[k]:n.value});applyAppearance();};});
     button('Clear variable overrides',()=>{save('advanced',{});applyAppearance();},advanced);
-    setting(g,'glass','Glass panels');const liquid=setting(g,'liquid','Liquid Glass (Chrome only)');const liquidRow=liquid.closest('.ws-field');const liquidNote=el('p','',{id:'ws-liquid-note',class:'ws-note'});liquid.setAttribute('aria-describedby','ws-liquid-note');if(liquidRow&&liquidRow.parentNode)liquidRow.parentNode.insertBefore(liquidNote,liquidRow.nextSibling);else g.append(liquidNote);const showLiquidNote=()=>{const why=root.GraipLiquid?root.GraipLiquid.reason():'';liquidNote.textContent=why;liquidNote.hidden=!why;};showLiquidNote();if(!(root.GraipLiquid&&root.GraipLiquid.supported())){liquid.disabled=true;}liquid.addEventListener('change',showLiquidNote);setting(g,'background','Home / new-tab background',['None','Color','Image']);setting(g,'backgroundColor','Background color');
+    setting(g,'glass','Glass panels');const liquid=setting(g,'liquid','Liquid Glass (Chrome only)');const liquidRow=liquid.closest('.ws-field');const liquidNote=el('p','',{id:'ws-liquid-note',class:'ws-note'});liquid.setAttribute('aria-describedby','ws-liquid-note');if(liquidRow&&liquidRow.parentNode)liquidRow.parentNode.insertBefore(liquidNote,liquidRow.nextSibling);else g.append(liquidNote);const showLiquidNote=()=>{const why=root.GraipLiquid?root.GraipLiquid.reason():'';liquidNote.textContent=why;liquidNote.hidden=!why;};showLiquidNote();if(!(root.GraipLiquid&&root.GraipLiquid.supported())){liquid.disabled=true;}liquid.addEventListener('change',showLiquidNote);liquidTuning(g,liquid);setting(g,'background','Home / new-tab background',['None','Color','Image']);setting(g,'backgroundColor','Background color');
     const image=input('file','');image.accept='image/png,image/jpeg,image/webp,image/gif';field(g,'Background image (device only, max 8 MB)',image);
     image.onchange=async()=>{const file=image.files[0];if(!file)return;if(file.size>8*1024*1024||!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){status('Choose a PNG, JPEG, WebP or GIF under 8 MB.');return;}try{await imageStore('put',file);save('background','Image');applyAppearance();status('Image saved only on this device.');}catch(e){status(e.message);}};
     button('Delete stored image',async()=>{try{await imageStore('delete');save('background','None');applyAppearance();status('Stored image deleted.');}catch(e){status(e.message);}},g);

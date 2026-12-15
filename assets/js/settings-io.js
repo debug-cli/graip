@@ -61,7 +61,7 @@
   const WISP_KEYS = ["graip_wispUrlSelected", "graip_wispUrlCustom"];
   const WISP_STATE_KEYS = ["graip_wispUrl", "graip_wispUrlFallback", "graip_wispUrlVerifiedAt"];
 
-  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum", "workspace", "jsonArray", "number", "chats"];
+  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum", "workspace", "jsonArray", "number", "range", "chats"];
 
   /**
    * Every setting the site owns, grouped the way the Settings sidebar is.
@@ -77,6 +77,11 @@
     { key: "graip_reduceMotion", group: "appearance", label: "Reduce motion", type: "bool" },
     { key: "graip_particlesOn", group: "appearance", label: "Fog", type: "bool" },
     { key: "graip_customCursor", group: "appearance", label: "Custom cursor", type: "bool" },
+    // R9-06: Liquid Glass tuning. Whole numbers are bounded by min and max; the preset is an enum.
+    { key: "graip_liquidPreset", group: "appearance", label: "Liquid Glass preset", type: "enum", options: ["low", "balanced", "high", "custom"], optional: true },
+    { key: "graip_liquidTransparency", group: "appearance", label: "Liquid Glass transparency", type: "range", min: 0, max: 100, optional: true },
+    { key: "graip_liquidBlur", group: "appearance", label: "Liquid Glass blur", type: "range", min: 0, max: 40, optional: true },
+    { key: "graip_liquidRefraction", group: "appearance", label: "Liquid Glass refraction", type: "range", min: 0, max: 100, optional: true },
 
     // ------------------------------------------------------------------ proxy
     { key: "graip_wispUrlSelected", group: "proxy", label: "Wisp route", type: "label" },
@@ -283,6 +288,13 @@
       case "number": {
         const value = Number(text);
         return Number.isInteger(value) && value > 0 && value <= 86400 ? { ok: true, value: String(value) } : { ok: false, reason: "expected a positive time in seconds" };
+      }
+      case "range": {
+        // R9-06: a whole number inside the bounds the slider offers, nothing else.
+        const value = Number(text);
+        return /^\d{1,3}$/.test(text) && value >= entry.min && value <= entry.max
+          ? { ok: true, value: String(value) }
+          : { ok: false, reason: `expected a whole number from ${entry.min} to ${entry.max}` };
       }
       case "token":
         // Theme names, backend names, store ids: no slashes, no traversal.

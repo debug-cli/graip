@@ -600,6 +600,10 @@ Never write a `cherri_*` key.
 | `graip_reduceMotion` | `yes`/`no` | `index.html` (`updateReducedMotion`) | `index.html`, `styles/index.css`, `assets/js/cursor.js` | ✅ |
 | `graip_particlesOn` | `yes`/`no` | `index.html` (`updatePJS`) | `index.html` | ✅ |
 | `graip_customCursor` | `yes`/`no` | `index.html` (`updateCur`); also forced to `no` by Reduced Motion (`updateReducedMotion` and the boot script, which never restores it) | `cursor.js`, `index.html` | ✅ |
+| `graip_liquidPreset` | `low`/`balanced`/`high`/`custom` | `assets/js/liquid-glass.js` (`setTuning`), `workspace.js` (Liquid Glass preset select) | `liquid-glass.js`, `workspace.js` | ✅ |
+| `graip_liquidTransparency` | whole number 0–100 (higher is more see-through) | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |
+| `graip_liquidBlur` | whole number 0–40, in px | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |
+| `graip_liquidRefraction` | whole number 0–100 (displacement strength; Chromium only) | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |
 | `graip_useOverlay` | `yes`/`no` | `index.html` | `index.html` | ✅ |
 | `graip_confirmLeave` | `yes`/`no` | `index.html` | both `beforeunload` handlers | ✅ |
 | `graip_backend` | `scramjet`/`ultraviolet` (lowercase) | `dropdown.js` | `browserfunctions.js` | ✅ |
@@ -844,7 +848,7 @@ a JSON string. `MAX_BYTES` = 64 KiB.
 
 | Group | Keys | Type |
 | --- | --- | --- |
-| appearance | `graip_theme`, `graip_reduceMotion`, `graip_particlesOn`, `graip_customCursor` | token, bool, bool, bool |
+| appearance | `graip_theme`, `graip_reduceMotion`, `graip_particlesOn`, `graip_customCursor`, `graip_liquidPreset`, `graip_liquidTransparency`, `graip_liquidBlur`, `graip_liquidRefraction` | token, bool, bool, bool, enum, range, range, range |
 | proxy | `graip_wispUrlSelected`, `graip_wispUrlCustom`, `graip_backend`, `graip_searchEngine` | label, wisp (optional), token, token |
 | cloaking | `decoy`, `graip_cloakTitle`, `graip_cloakIcon`, `graip_cloakProfile`, `graip_panicEnabled`, `graip_panicKey`, `graip_panicTarget`, `graip_panicTargetUrl`, `graip_panicOpenIn`, `graip_panicShowDecoy`, `graip_autoAB` | label, text, url, label, bool, key, label, url, enum, bool, bool |
 | gaming | `graip_gameStore`, `graip_useOverlay`, `graip_confirmLeave` | token, bool, bool |
