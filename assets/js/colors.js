@@ -24,15 +24,20 @@
         if (document.createElement && document.head) {
             let style = document.getElementById('ws-page-font');
             if (!style) { style = document.createElement('style'); style.id = 'ws-page-font'; document.head.appendChild(style); }
-            style.textContent = prefs.font ? 'body,button,input,select,textarea,p,h1,h2,h3,a,span {font-family:"'+prefs.font+'",sans-serif}' : '';
-            document.documentElement.classList.toggle('ws-custom-font', !!prefs.font);
+            // CR-11: a font name is used only when it is plain (letters, digits, spaces, dots, dashes).
+            const fontName = typeof prefs.font === 'string' && /^[\w .-]{1,60}$/.test(prefs.font) ? prefs.font : '';
+            style.textContent = fontName ? 'body,button,input,select,textarea,p,h1,h2,h3,a,span {font-family:"'+fontName+'",sans-serif}' : '';
+            document.documentElement.classList.toggle('ws-custom-font', !!fontName);
+            // pages/browser.html and other sub-pages read --ws-font; set it here, remove it when no font is saved.
+            if (fontName) document.documentElement.style.setProperty('--ws-font', '"' + fontName + '", sans-serif');
+            else document.documentElement.style.removeProperty('--ws-font');
             // Mirror the shell's font-link behavior so non-bundled fonts load
             // on sub-pages too, instead of silently falling back.
             const bundled = ['onest','inter','geist','lexend','figree','jakarta','google sans','gg sans','funnel sans','quicksand','rubik','manrope','sora','space grotesk','interotf','sfc'];
             let font = document.getElementById('ws-google-font');
-            if (prefs.font && !bundled.includes(prefs.font.toLowerCase())) {
+            if (fontName && !bundled.includes(fontName.toLowerCase())) {
                 if (!font) { font = document.createElement('link'); font.id = 'ws-google-font'; font.rel = 'stylesheet'; document.head.appendChild(font); }
-                font.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(prefs.font) + '&display=swap';
+                font.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(fontName) + '&display=swap';
             } else if (font) { font.remove(); }
         }
         const graipReducedMotion = (() => {

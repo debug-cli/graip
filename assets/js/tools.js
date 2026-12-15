@@ -163,7 +163,12 @@
       return tokens;
     };
     const formatted = JSON.stringify(JSON.parse(source), null, 2);
-    if (JSON.stringify(numberTokens(source)) !== JSON.stringify(numberTokens(formatted))) {
+    const sameNumbers = (a, b) => {
+      if (a.length !== b.length) return false;
+      const x = [...a].sort(), y = [...b].sort();
+      return x.every((token, index) => token === y[index]);
+    };
+    if (!sameNumbers(numberTokens(source), numberTokens(formatted))) {
       throw new Error("JSON number formatting would change a number token; formatting was stopped to preserve it.");
     }
     return formatted;
@@ -268,12 +273,19 @@
     toastTimer = root.setTimeout(() => toast.classList.remove("is-visible"), 2200);
   }
 
+  function logWarning(message) {
+    if (root.GraipLog && typeof root.GraipLog.warn === "function") root.GraipLog.warn("tools", message);
+  }
+
   async function copy(value) {
     try {
       if (!root.navigator || !root.navigator.clipboard || !root.navigator.clipboard.writeText) throw new Error("Clipboard permission unavailable");
       await root.navigator.clipboard.writeText(value);
       showToast("Copied to clipboard");
-    } catch (_) { showToast("Could not copy. Select and copy the result.", true); }
+    } catch (_) {
+      logWarning("clipboard copy failed");
+      showToast("Could not copy. Select and copy the result.", true);
+    }
   }
 
   document.querySelectorAll("[data-tool-category]").forEach((button) => {
@@ -290,7 +302,7 @@
     button.addEventListener("click", () => {
       const output = document.getElementById(button.dataset.copy);
       if (output && output.value) copy(output.value);
-      else showToast("There is nothing to copy yet", true);
+      else { logWarning("copy with nothing to copy"); showToast("There is nothing to copy yet", true); }
     });
   });
 
@@ -318,7 +330,7 @@
   }, root.crypto));
   run("password", makePassword);
   // O1-41: a password is ready as soon as the page opens; Regenerate makes a new one.
-  try { makePassword(); } catch (error) { /* the Regenerate button reports any error */ }
+  try { makePassword(); } catch (error) { logWarning("password not ready at startup"); /* the Regenerate button reports any error */ }
   // O1-41: the length slider and the number box stay in step.
   const lengthBox = document.getElementById("password-length");
   const lengthRange = document.getElementById("password-length-range");

@@ -23,6 +23,9 @@
 (function (global) {
   "use strict";
 
+  const POOL_CONCURRENCY = 8;   // parallel probes in the fallback pool
+  const POOL_BUDGET_MS = 20000; // total time the pool may run before it gives up
+
   /**
    * Fallback pool, tried in order when the configured server does not answer.
    *
@@ -663,10 +666,11 @@
         });
         if (!candidates.length) return null;
 
+        // CR-01: 8 workers x 4 s inside a 20 s budget start about 40 candidates (the answered tier first).
         result = await probePool(candidates, {
-          concurrency: opts.concurrency,
-          timeoutMs: opts.timeoutMs,
-          maxWaitMs: opts.maxWaitMs,
+          concurrency: opts.concurrency || POOL_CONCURRENCY,
+          timeoutMs: opts.timeoutMs || 4000,
+          maxWaitMs: opts.maxWaitMs || POOL_BUDGET_MS,
           onStatus: opts.onStatus,
         });
       }

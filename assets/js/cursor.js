@@ -38,7 +38,9 @@ function cursor() {
   cursor.style.pointerEvents = "none";
   raiseOrb();
 
-  let cursorVisible = true;
+  // CR-12: an adopted orb that starts at opacity 0 is hidden until the first move shows it.
+  const adoptedHidden = !!existing && !!window.getComputedStyle && Number(window.getComputedStyle(existing).opacity) === 0;
+  let cursorVisible = !adoptedHidden;
   let lastMove = Date.now();
   let mouseX = 0;
   let mouseY = 0;

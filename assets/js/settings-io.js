@@ -28,7 +28,19 @@
   // One limit for export and import. Chats can hold up to 200 chats of 500 messages, so the
   // chat list gets the bulk of this; the envelope and the other categories fit in the rest.
   const MAX_BYTES = 2 * 1024 * 1024;
-  const CHAT_LIST_MAX = 1500000;
+  // CR-02: the caps are UTF-8 bytes, the unit of the file size. The chat list is stored in the
+  // file as a JSON string, so its escaped UTF-8 length is what counts toward this budget.
+  const CHAT_LIST_MAX_BYTES = 1800000;
+
+  /** UTF-8 byte length of a string. Falls back to the encodeURIComponent trick when TextEncoder is missing. */
+  function utf8Bytes(text) {
+    try {
+      if (global.TextEncoder) return new global.TextEncoder().encode(text).length;
+      return unescape(encodeURIComponent(text)).length;
+    } catch (_) {
+      return text.length * 3;  // lone surrogates cannot be encoded: assume the worst
+    }
+  }
 
   /**
    * Runtime state that lives in localStorage next to the settings but must not
@@ -237,7 +249,10 @@
       if (!model) return { ok: false, reason: "expected a saved chat list" };
       // The import check on the whole file is MAX_BYTES; this keeps the chat list inside it.
       const encoded = JSON.stringify(model);
-      return encoded.length <= CHAT_LIST_MAX ? { ok: true, value: encoded } : { ok: false, reason: "chat list is too large to back up in one file" };
+      const stored = JSON.stringify(encoded);  // how the value sits inside the exported file
+      return utf8Bytes(stored) <= CHAT_LIST_MAX_BYTES
+        ? { ok: true, value: encoded }
+        : { ok: false, reason: "chat list is too large to back up in one file" };
     }
 
     if (entry.type === "jsonArray") {
@@ -398,7 +413,7 @@
     if (typeof data === "string") {
       const text = data.trim();
       if (!text) return { ok: false, error: "That is empty." };
-      if (text.length > MAX_BYTES) return { ok: false, error: "That file is too large to be a settings backup." };
+      if (utf8Bytes(text) > MAX_BYTES) return { ok: false, error: "That file is too large to be a settings backup." };
       try {
         data = JSON.parse(text);
       } catch (error) {

@@ -290,11 +290,13 @@
   }
   function syncVisibility() {
     const onPhone = !!(phoneQuery && phoneQuery.matches);
-    bubble.hidden = !onPhone || !doc.getElementById('gameframe');
+    // CR-27: the bubble opens the overlay, so it waits until play.html has installed the overlay handler.
+    bubble.hidden = !onPhone || !doc.getElementById('gameframe') || global.GraipOverlayReady !== true;
     if (!bubble.hidden) reposition();
     // R7-08: a bubble that just appeared gets the Liquid Glass filter (no-op when it is off).
     if (!bubble.hidden && global.GraipLiquid) global.GraipLiquid.refresh();
   }
+  global.addEventListener('graipOverlayReady', syncVisibility);
   global.addEventListener('resize', reposition);
   global.addEventListener('orientationchange', reposition);
   if (global.visualViewport) global.visualViewport.addEventListener('resize', reposition);

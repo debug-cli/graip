@@ -146,7 +146,7 @@
     render();
     if (!completed) {
       message.textContent = "Keep going. The color clues update after each guess.";
-      if (keyboardHadFocus) keyboard.querySelector('[data-key="q"]').focus();
+      if (keyboardHadFocus) keyboard.querySelector('[data-key="enter"]').focus();
     } else {
       logAction("finish Daily Word puzzle");
       if (keyboardHadFocus) shareButton.focus();

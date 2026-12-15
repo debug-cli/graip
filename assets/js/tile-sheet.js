@@ -168,7 +168,16 @@
   }
 
   function closeSheet(fromPop) {
-    if (!current || busy) return;
+    if (!current) return;
+    if (busy) {
+      // CR-10: Back during the open or close animation ends the sheet at once. A close button press waits.
+      if (!fromPop) return;
+      const { item, tile } = current;
+      pushed = false;
+      cancelAnims();
+      finishClose(item, tile);
+      return;
+    }
     const { item, tile } = current;
     log({ key: item.key, label: 'tile close' });
     if (pushed && !fromPop && global.history) {
@@ -248,6 +257,11 @@
       cancelAnims();
       sheet.hidden = true;
       scrim.hidden = true;
+      // CR-09: drop any inline transform or opacity left by an animation, as finishClose() does.
+      sheet.style.transform = '';
+      sheet.style.opacity = '';
+      body.style.opacity = '';
+      scrim.style.opacity = '';
       if (item.homeAnchor && item.homeAnchor.parentNode) item.node.hidden = true;
       current = null;
       busy = false;

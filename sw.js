@@ -42,7 +42,7 @@ self.addEventListener("activate", (event) => {
  * Bump SHELL_VERSION when the list or the shell's behaviour changes; activate
  * deletes every cache that does not match.
  */
-const SHELL_CACHE = "graip-shell-v16";
+const SHELL_CACHE = "graip-shell-v17";
 const SHELL_ASSETS = [
 	"/index.html",
 	"/newtab.html",
@@ -203,13 +203,16 @@ function flushLog() {
 
 	const entries = LOG_STATE.queue.splice(0, LOG_STATE.queue.length);
 	self.clients.matchAll({ includeUncontrolled: true, type: "window" }).then((clients) => {
-		// O1-54: only the top-level shell owns the debug log. Frames would
-		// otherwise each print and store the same report.
-		for (const client of clients) {
-			if (client.frameType && client.frameType !== "top-level") continue;
-			for (const entry of entries) {
-				client.postMessage({ $graip$log: entry });
-			}
+		// CR-36: one delivery per report. The owner is an app window (same origin), the top-level
+		// shell first; a cloaked shell iframe is used only when no top-level app window exists.
+		const origin = self.location.origin;
+		const owners = clients
+			.filter((client) => typeof client.url === "string" && client.url.indexOf(origin + "/") === 0)
+			.sort((a, b) => (a.frameType === "top-level" ? 0 : 1) - (b.frameType === "top-level" ? 0 : 1));
+		const owner = owners[0];
+		if (!owner) return;
+		for (const entry of entries) {
+			owner.postMessage({ $graip$log: entry });
 		}
 	}).catch(() => {
 		/* no clients left */

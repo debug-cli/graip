@@ -784,6 +784,12 @@
             }
             renderList();
             if (chats.activeId() !== chatId) return;
+            // CR-18: a send, a chat switch or a rename re-renders the container, which detaches
+            // this loading node. The reply is already in the store, so redraw from state instead.
+            if (!div.isConnected) {
+                renderActive();
+                return;
+            }
             if (streamed) {
                 div.innerHTML = ``;
                 anim(div, reply.text, 10);

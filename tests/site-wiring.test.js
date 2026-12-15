@@ -260,7 +260,7 @@ test("the shell document head is well formed and does not load anything twice", 
   }
 });
 
-test("no shipped document names a Wisp source repository", () => {
+test("shipped docs keep removed Wisp references out", () => {
   const banned = [["docs", "research"].join("/"), ["supplied", "research"].join(" "), ["Lunar", "on"].join("")];
   for (const file of ["README.md", "AGENTS.md", "index.html"]) {
     const text = read(file).toLowerCase();
@@ -399,7 +399,7 @@ test("the release version is v3 'roots' everywhere the shell writes it", () => {
 
   // the shell cache name carries the release so a new build retires the old one
   const worker = read("sw.js");
-  assert.match(worker, /const SHELL_CACHE = "graip-shell-v16";/);
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v17";/);
   assert.match(worker, /"\/assets\/img\/fav\.png"/);
   assert.match(worker, /"\/assets\/img\/fav\.svg"/);
   assert.match(worker, /"\/assets\/img\/fav\.png\?v=12"/);

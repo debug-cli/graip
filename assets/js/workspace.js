@@ -92,7 +92,7 @@
   function select(values,value) { const n = el('select'); values.forEach(v => n.append(el('option',v,{value:v}))); n.value = value; return n; }
   function setting(parent,key,label,options) {
     let n;
-    if (typeof prefs[key] === 'boolean') { n = input('checkbox',''); n.checked = prefs[key]; }
+    if (typeof prefs[key] === 'boolean') { n = input('checkbox',''); n.checked = prefs[key]; n.classList.add('graip-switch'); C.decorateSwitch(n); }
     else if (options) n = select(options,prefs[key]);
     else n = input(['accent','backgroundColor'].includes(key) ? 'color' : ['density','masking'].includes(key) ? 'range' : 'text',prefs[key]);
     if (key === 'density') { n.min=5; n.max=100; }
@@ -368,25 +368,29 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
     const operator=(o)=>{ reset(); const v=Number(entry); acc=(acc!==null&&op&&!fresh)?apply(acc,op,v):v; op=o; fresh=true; entry=String(acc); if(!Number.isFinite(acc)){entry='Error';acc=null;op=null;} show(); };
     const equals=()=>{ reset(); if(op===null) return; const r=apply(acc,op,Number(entry)); acc=null; op=null; fresh=true; entry=Number.isFinite(r)?String(r):'Error'; show(); };
     const clear=()=>{acc=null;op=null;entry='0';fresh=true;show();};
-    const add=(text,label,fn,cls)=>{const b=el('button',text,{type:'button',class:cls||'','aria-label':label,'data-log-label':label});b.onclick=fn;keys.append(b);};
+    // CR-03: each key is announced by what it shows (7, plus, equals); the log keeps the neutral label.
+    const add=(text,label,fn,cls,name)=>{const b=el('button',text,{type:'button',class:cls||'','aria-label':name||label,'data-log-label':label});b.onclick=fn;keys.append(b);};
+    const names={'÷':'divide','×':'times','−':'minus','+':'plus','.':'decimal point','C':'clear','=':'equals'};
     [['7','8','9','÷'],['4','5','6','×'],['1','2','3','−'],['0','.','C','+']].forEach(row=>row.forEach(t=>{
-      if(t==='C') add(t,'calc clear',clear);
-      else if('÷×−+'.includes(t)) add(t,'calc operator',()=>operator(t));
-      else add(t,t==='.'?'calc decimal':'calc digit',()=>digit(t));
+      if(t==='C') add(t,'calc clear',clear,'',names[t]);
+      else if('÷×−+'.includes(t)) add(t,'calc operator',()=>operator(t),'',names[t]);
+      else add(t,t==='.'?'calc decimal':'calc digit',()=>digit(t),'',names[t]||t);
     }));
-    add('=','calc equals',equals,'ws-calc-wide');
+    add('=','calc equals',equals,'ws-calc-wide',names['=']);
     wrap.append(shown,keys);
     return wrap;
   }
   // O1-09: a stopwatch and a countdown. Runs on the device only. Logs record the action and mode, never a time.
+  // CR-06: renderHome() rebuilds the tiles. The timer state lives here, so a rebuild resumes the same clock.
+  let timerMemo={mode:'stopwatch',running:false,touched:false,base:0,startedAt:0,total:300000,minutes:'5'};
   function timerTile(){
     const wrap=el('div',null,{class:'ws-timer','data-log-private':'true'});
     const modes=el('div',null,{class:'ws-timer-modes',role:'group','aria-label':'Timer mode'});
     const shown=el('output','00:00',{class:'ws-timer-out','aria-label':'Time'});
-    const minutes=input('number','5'); minutes.min='1'; minutes.max='180'; minutes.setAttribute('aria-label','Countdown minutes');
+    const minutes=input('number',timerMemo.minutes); minutes.min='1'; minutes.max='180'; minutes.setAttribute('aria-label','Countdown minutes');
     const status=el('p',null,{class:'ws-timer-status',role:'status'});
     const actions=el('div',null,{class:'ws-timer-actions'});
-    let mode='stopwatch', running=false, touched=false, base=0, startedAt=0, total=300000, handle=null;
+    let mode=timerMemo.mode, running=timerMemo.running, touched=timerMemo.touched, base=timerMemo.base, startedAt=timerMemo.startedAt, total=timerMemo.total, handle=null;
     const clampMinutes=()=>Math.min(180,Math.max(1,Math.floor(Number(minutes.value)||5)));
     const fmt=(ms)=>{const s=Math.max(0,Math.floor(ms/1000));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=s%60;const p=n=>String(n).padStart(2,'0');return h?h+':'+p(m)+':'+p(sec):p(m)+':'+p(sec);};
     const elapsed=()=>running?base+(Date.now()-startedAt):base;
@@ -399,6 +403,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
       minutes.disabled=mode!=='countdown'||running||touched;
       note.hidden=!(mode==='countdown'&&minutes.disabled);
       modeButtons.forEach(([b,m])=>b.setAttribute('aria-pressed',String(m===mode)));
+      timerMemo={mode,running,touched,base,startedAt,total,minutes:minutes.value};
     };
     const tickClock=()=>{
       if(wrap.isConnected===false){ stopClock(); return; }
@@ -424,6 +429,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
     const note=el('p',"Stop the timer to change the minutes.",{class:'ws-timer-note'});
     const minRow=el('label',null,{class:'ws-timer-min'}); minRow.append(el('span','Minutes'),minutes);
     wrap.append(modes,shown,minRow,note,actions,status);
+    if(running) handle=setInterval(tickClock,250);  // resume a clock that was running before the rebuild
     paint();
     return wrap;
   }
@@ -462,13 +468,14 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
     const keys=[['shortcuts','Bookmarks'],['clock','Clock'],['todo','To-do'],['notes','Notes'],['calc','Calculator'],['timer','Timer'],['calendar','Calendar'],['pill','Top-center clock pill']];
     const boxes={};
     const setOne=(k,on)=>{boxes[k].checked=on;save(k,on);};
-    keys.forEach(([k,label])=>{const cb=input('checkbox','');cb.checked=!!prefs[k];cb.onchange=()=>{save(k,cb.checked);renderHome();L('tile toggle',{key:k,on:cb.checked});};boxes[k]=field(list,label,cb);});
+    keys.forEach(([k,label])=>{const cb=input('checkbox','');cb.checked=!!prefs[k];cb.classList.add('graip-switch');C.decorateSwitch(cb);cb.onchange=()=>{save(k,cb.checked);renderHome();renderPill();L('tile toggle',{key:k,on:cb.checked});};boxes[k]=field(list,label,cb);});
     box.append(list);
     const row=el('div',null,{class:'ws-tile-editor-actions'});
-    button('Show all',()=>{keys.forEach(([k])=>setOne(k,true));renderHome();L('tiles show all');},row);
-    button('Hide all',()=>{keys.forEach(([k])=>setOne(k,false));renderHome();L('tiles hide all');},row);
+    button('Show all',()=>{keys.forEach(([k])=>setOne(k,true));renderHome();renderPill();L('tiles show all');},row);
+    button('Hide all',()=>{keys.forEach(([k])=>setOne(k,false));renderHome();renderPill();L('tiles hide all');},row);
     box.append(row);
-    renderHome();
+    // CR-05: the Edit button is not rebuilt on open. On close, focus the Edit button that is on the page now.
+    box.addEventListener('close',()=>{const edit=[...d.querySelectorAll('.ws-tiles-bar button')].find(b=>b.textContent==='Edit');if(edit)edit.focus();});
   }
   // O1-29/36: on phones the widgets become a tile grid; each tile opens its widget in one sheet.
   function mountTiles(area,shortcuts,games){

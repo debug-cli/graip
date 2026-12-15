@@ -2544,3 +2544,86 @@ span.online-count {
     .partners-wrapper { height: auto; max-height: 88vh; }
     .special-thanks-grid { height: auto; max-height: calc(88vh - 62px); }
 }
+
+/* O2-01: low-height Settings switches. The Settings toggles (the .switch markup and the
+   Workspace checkboxes marked .graip-switch) share one height; the glass look applies only
+   while Liquid Glass is on (html.ws-liquid), otherwise the theme colours are used. */
+.switch {
+    --switch-width: 40px;
+    --switch-height: 22px;
+    --circle-diameter: 16px;
+}
+.switch .checkmark,
+.switch .cross {
+    display: none;
+}
+.switch input {
+    display: block;
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    pointer-events: none;
+}
+.switch input:focus-visible + .slider {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+input.graip-switch {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 22px;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--bg-2);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+input.graip-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--bright-text, #fff);
+    transition: transform 0.2s cubic-bezier(0.27, 0.2, 0.25, 1.2);
+}
+input.graip-switch:checked {
+    background: var(--accent);
+}
+input.graip-switch:checked::after {
+    transform: translateX(18px);
+}
+input.graip-switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+html.ws-liquid .switch .slider,
+html.ws-liquid input.graip-switch {
+    background-color: rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(10px) saturate(1.3);
+    backdrop-filter: blur(10px) saturate(1.3);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+html.ws-liquid .switch input:checked + .slider,
+html.ws-liquid input.graip-switch:checked {
+    background-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.reduce-motion .switch *,
+.reduce-motion input.graip-switch,
+.reduce-motion input.graip-switch::after {
+    transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    input.graip-switch,
+    input.graip-switch::after {
+        transition: none;
+    }
+}

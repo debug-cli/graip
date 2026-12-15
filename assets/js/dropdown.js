@@ -243,9 +243,37 @@ wispSelected.addEventListener("click", (event) => {
       wispOptions.appendChild(option);
     });
   wispOptions.classList.add("wisp-show");
+  fitWispList();
   wispSelected.classList.add("wisp-arrow-active");
   wispSelected.setAttribute("aria-expanded", "true");
 });
+
+/**
+ * R7b-04: size the Wisp list to the room the settings panel really has. The room is the
+ * space between the selector and the bottom of the nearest scrolling ancestor (or the
+ * viewport), less 8 px. Under 200 px below, the list opens upward into the space above.
+ */
+function fitWispList() {
+  const box = wispSelected.getBoundingClientRect();
+  const viewHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+  let top = 0;
+  let bottom = viewHeight;
+  for (let node = wispSelector.parentElement; node && node !== document.body; node = node.parentElement) {
+    const overflowY = window.getComputedStyle(node).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll") {
+      const area = node.getBoundingClientRect();
+      top = Math.max(0, area.top);
+      bottom = Math.min(viewHeight, area.bottom);
+      break;
+    }
+  }
+  const below = bottom - box.bottom - 8;
+  const above = box.top - top - 8;
+  const up = below < 200 && above > below;
+  const room = up ? above : below;
+  wispOptions.classList.toggle("wisp-up", up);
+  wispOptions.style.setProperty("--wisp-list-max", Math.max(80, Math.min(400, Math.floor(room))) + "px");
+}
 
 wispSelected.addEventListener("keydown", (event) => {
   if (event.key === "Enter" || event.key === " ") {

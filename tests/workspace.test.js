@@ -112,7 +112,8 @@ test('settings allowlist validates workspace imports and excludes binary image p
 test('about blank remains gesture-driven and uses configured panic destination',()=>{
   const source=read('assets/js/cloak.js');
   const auto=source.slice(source.indexOf('function autoAboutBlank()'),source.indexOf('function isCloaked()'));
-  assert.ok(auto.includes('"click"') && auto.includes('addEventListener(type, gesture, { once: true, capture: true })'));
+  // CR-15: the gesture listeners stay armed after a blocked popup, so they are attached through listenOn.
+  assert.ok(auto.includes('listenOn(global.document)') && auto.includes('stopGestures()'));
   assert.ok(auto.includes('global.location.replace(targetUrl())'));
   assert.ok(!auto.includes('location.replace("https://classroom.google.com/"'));
 });
@@ -248,7 +249,7 @@ test('m12-9: Custom cloak profile is last and dropdown preview uses saved title'
   assert.ok(dd.includes('localStorage.getItem("graip_cloakTitle") || preset.title'));
 });
 test('m12-11: shell cache advanced with the added assets',()=>{
-  assert.ok(read('sw.js').includes('const SHELL_CACHE = "graip-shell-v16";'));
+  assert.ok(read('sw.js').includes('const SHELL_CACHE = "graip-shell-v17";'));
 });
 test('m12-13: sub-pages create the Google Fonts link for non-bundled fonts',()=>{
   const js=read('assets/js/colors.js');
@@ -364,10 +365,10 @@ test('CR-9: colors loads core on update, clears font class; cloak retries after 
   const colors=read('assets/js/colors.js');
   assert.ok(colors.includes("function loadCore()"));
   assert.ok(colors.includes("else loadCore()"));
-  assert.ok(colors.includes("document.documentElement.classList.toggle('ws-custom-font', !!prefs.font)"));
+  assert.ok(colors.includes("document.documentElement.classList.toggle('ws-custom-font', !!fontName)"));
   const cloak=read('assets/js/cloak.js');
   assert.ok(cloak.includes("autoGesture = false;\n      autoPending = false;"));
-  assert.ok(cloak.includes("frame.contentWindow.addEventListener"));
+  assert.ok(cloak.includes("listenOn(frame.contentWindow)"));
 });
 test('m3-2: standalone newtab loads the game catalog',()=>{
   const js=read('assets/js/workspace.js');
@@ -394,7 +395,7 @@ test('m3-8: MutationObserver is scoped to the relevant containers',()=>{
 });
 test('m3-9: AGENTS.md cache table matches SHELL_CACHE',()=>{
   const agents=read('AGENTS.md');
-  assert.ok(agents.includes('graip-shell-v16'));
+  assert.ok(agents.includes('graip-shell-v17'));
   assert.ok(!agents.includes('graip-shell-v12'));
 });
 test('m3-12: browser toolbar stays above Home content for the bookmark star',()=>{
@@ -686,7 +687,7 @@ test('n5-5: newtab has no unreachable duplicate parent.nav block',()=>{
 });
 test('n5-8: SW log is gated to top window',()=>{
   const js=read('assets/js/log.js');
-  assert.ok(js.includes("if (typeof global.top !== 'undefined' && global.top !== global) return;"));
+  assert.ok(js.includes("if (!ownsServiceWorkerReports()) return;"));
 });
 test('PR13 merge: one shared launch-log helper runs for desktop and mobile and logs only the catalog id',()=>{
   const html=read('index.html');

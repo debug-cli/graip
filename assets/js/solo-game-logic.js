@@ -118,11 +118,12 @@
 
   function returnToGames(host) {
     if (!host || typeof host.navTo !== "function") return false;
+    // CR-25: navigate first. Opening the drawer before navTo() let navTo() close it again.
+    host.navTo("home?launch=1");
     try {
       const drawer = host.document && host.document.querySelector && host.document.querySelector(".games-wrapper");
       if (drawer && !drawer.classList.contains("settings-shown") && typeof host.toggleGames === "function") host.toggleGames();
     } catch (_) { /* a standalone page may not share the shell DOM */ }
-    host.navTo("home?launch=1");
     return true;
   }
 

@@ -795,6 +795,7 @@ async function go(target, tabId = aTab) {
 
         cTab.title = title;
         setTabTitle(tabId, title);
+        typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refreshLabel && window.GraipTabs.refreshLabel();
         saveTabSession();
 
         updateUrlFromIframe(viewframe, tabId);
@@ -805,6 +806,8 @@ async function go(target, tabId = aTab) {
           const titleEl = tabEl.querySelector("span");
           if (titleEl) titleEl.textContent = new URL(cTab.url).hostname;
         }
+        cTab.title = new URL(cTab.url).hostname;
+        typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refreshLabel && window.GraipTabs.refreshLabel();
 
         updateUrlFromIframe(viewframe, tabId);
       }
@@ -1310,8 +1313,9 @@ window.addEventListener("pagehide", () => {
     document.querySelectorAll('.viewframe.ws-split').forEach(f => { f.classList.remove('ws-split'); ['left','width'].forEach(p => f.style.removeProperty(p)); });
     if (divider) { divider.remove(); divider = null; }
     clearSplitTabs();
-    if (!split || bTabs.length < 2) return;
+    if (!split || bTabs.length < 2) { sweepInactivity(); return; }
     if (partner === aTab || !bTabs.some(t => t.id === partner)) partner = bTabs.find(t => t.id !== aTab).id;
+    sweepInactivity();
     const second = bTabs.find(t => t.id === partner);
     if (second.sleeping || second.restoreUrl) {
       const url = second.restoreUrl || second.url;
@@ -1332,6 +1336,26 @@ window.addEventListener("pagehide", () => {
     divider.onpointerup=()=>{delete divider.dataset.drag;graipLog.a('divider resize',{via:'pointer'});};
     divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();graipLog.a('divider resize',{});position(ratio+(e.key==='ArrowLeft'?-2:2));}};
     document.body.appendChild(divider);
+  }
+  // CR-13: the sleep timer counts from the moment a pane is hidden, not from the next poll tick.
+  function sweepInactivity() {
+    const splitOn = split && bTabs.length >= 2;
+    bTabs.forEach(t => {
+      const shown = t.id === aTab || (splitOn && t.id === partner);
+      if (shown) t.inactiveAt = 0;
+      else if (!t.inactiveAt) t.inactiveAt = Date.now();
+    });
+  }
+  // CR-14: the combined split tab shows both titles. Refresh them after either title changes.
+  function refreshCombinedLabel() {
+    document.querySelectorAll('.tab.ws-split-tab').forEach(tab => {
+      const leftTitle = (bTabs.find(t => String(t.id) === tab.dataset.tabId) || {}).title;
+      const partnerTitle = (bTabs.find(t => String(t.id) === tab.dataset.splitPartner) || {}).title;
+      const label = tab.querySelector('span');
+      const other = tab.querySelector('.ws-split-part:not(.ws-split-divider)');
+      if (label && leftTitle) label.textContent = leftTitle;
+      if (other && partnerTitle) other.textContent = partnerTitle;
+    });
   }
   // O1-40: the strip shows one combined tab for a split view. The partner's own tab is hidden, not removed.
   function clearSplitTabs() {
@@ -1361,6 +1385,7 @@ window.addEventListener("pagehide", () => {
     other.textContent = rightTitle;
     if (label) { label.after(divider); divider.after(other); }
     leftTab.classList.add('ws-split-tab');
+    leftTab.dataset.splitPartner = String(rightId);
     rightTab.hidden = true;
     rightTab.dataset.splitHidden = '1';
   }
@@ -1404,7 +1429,7 @@ window.addEventListener("pagehide", () => {
     if (first) first.focus();
   }
   function exitSplit() { split = false; refresh(); }
-  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), partnerOf, splitMenu, refresh, exitSplit:()=>{split=false;refresh();graipLog.a('split off',{});}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();graipLog.a(split?'split on':'split off',{});}, stripSettingsParams };
+  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), partnerOf, splitMenu, refresh, refreshLabel:refreshCombinedLabel, exitSplit:()=>{split=false;refresh();graipLog.a('split off',{});}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();graipLog.a(split?'split on':'split off',{});}, stripSettingsParams };
   global.addEventListener('keydown',e=>{
     if (!(e.ctrlKey||e.metaKey) || !/^[1-9]$/.test(e.key)) return;
     if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;

@@ -12,7 +12,7 @@
 .ws-close { position:absolute; top:16px; right:16px; margin:0; }
 .ws-field { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:14px 0; color:var(--text); }
 .ws-field input:not([type=checkbox]):not([type=color]):not([type=range]),.ws-field textarea,.ws-field select,.ws-dialog textarea { min-width:0; width:100%; border:1px solid var(--border-3); border-radius:12px; padding:10px; background:var(--bg-2); color:var(--bright-text); font:inherit; }
-.ws-field input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent); }
+.ws-field input[type=checkbox]:not(.graip-switch) { width:20px; height:20px; accent-color:var(--accent); }
 .ws-field input[type=range] { accent-color:var(--accent); }
 .ws-dialog [role=listbox] { max-height:45vh; overflow:auto; clear:both; }
 .ws-dialog [role=option] { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:30px; padding:4px 10px; text-align:left; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace; font-size:13px; border-radius:8px; box-sizing:border-box; }
@@ -166,6 +166,7 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 .partners-wrapper{overflow:hidden;overscroll-behavior:contain}
 .special-thanks-grid{height:auto;max-height:calc(100% - 62px);min-height:0;overflow-y:auto;overscroll-behavior:contain}
 @media (max-height:700px){.partners-wrapper{max-height:calc(100dvh - 32px)}}
+@media (max-width:639px){.special-thanks-grid{max-height:calc(70vh - 62px)}}
 /* O1-20: the settings search placeholder is smaller than the field text. */
 .settings-sidebar input[type=search]::placeholder,.ws-settings input[type=search]::placeholder{font-size:12px}
 /* O1-32: on phones the settings search is a full-width row under the section bar, not a squeezed box. */
@@ -250,7 +251,9 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
   #ws-home { margin:12px auto; }
   .ws-tiles-bar { margin:0 0 6px; }
   .ws-tiles-bar button { min-height:36px; }
-  #ws-home .ws-widget[data-tile=clock], #ws-home .ws-widget[data-tile=todo], #ws-home .ws-widget[data-tile=notes] { height:150px !important; }
+  /* R7b-06: one row height for all six tiles. A tile that needs more room scrolls inside itself. */
+  #ws-home .ws-widget[data-tile=clock], #ws-home .ws-widget[data-tile=todo], #ws-home .ws-widget[data-tile=notes],
+  #ws-home .ws-widget[data-tile=calc], #ws-home .ws-widget[data-tile=timer], #ws-home .ws-widget[data-tile=calendar] { height:150px !important; overflow:auto; }
   #ws-games { padding-top:10px; }
   .toast-container { top:16px !important; bottom:auto !important; }
   .toast-container .toast { top:0; bottom:auto; }
@@ -261,9 +264,18 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 @media (min-width:900px) and (max-height:500px) {
   body > nav.ws-sidebar a { height:34px; }
   body > nav.ws-sidebar ul li { height:34px; margin:2px 3px; }
+  /* R7b-05: the splash line and the spacers go, the title shrinks, and the content starts at the top. */
+  #homeContent:has(#ws-home) { justify-content:flex-start; padding-top:8px; padding-bottom:8px; }
+  #homeContent:has(#ws-home) .home-title { font-size:56px; line-height:1; margin:0; }
+  #homeContent:has(#ws-home) #splash { display:none; }
+  #homeContent:has(#ws-home) br { display:none; }
+  #homeContent:has(#ws-home) .online-users { font-size:12px; line-height:1.2; margin:0; }
   #homeContent:has(#ws-home) .searchathome { height:48px; }
+  #homeContent:has(#ws-home) .ws-tiles-bar { margin:0 0 4px; }
   #ws-home { margin:8px auto; }
-  #ws-home .ws-widget[data-tile=clock], #ws-home .ws-widget[data-tile=todo], #ws-home .ws-widget[data-tile=notes] { height:120px !important; min-height:0; }
+  /* R7b-06: the same six tiles, at the 952x427 row height. */
+  #ws-home .ws-widget[data-tile=clock], #ws-home .ws-widget[data-tile=todo], #ws-home .ws-widget[data-tile=notes],
+  #ws-home .ws-widget[data-tile=calc], #ws-home .ws-widget[data-tile=timer], #ws-home .ws-widget[data-tile=calendar] { height:120px !important; min-height:0; overflow:auto; }
 }
 
 /* O1-09: timer and month calendar tiles. Same token colors as the calculator. */

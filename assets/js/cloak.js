@@ -622,7 +622,31 @@ ${extraCss || ""}
    *
    * @returns {boolean} whether the redirect ran
    */
-  let autoPending = false, autoGesture = false;
+  let autoPending = false, autoGesture = false, gestureArmed = false;
+  let gestureFn = null, gestureTargets = [];
+  const GESTURE_TYPES = ["click", "pointerdown", "keydown"];
+  function listenOn(target) {
+    if (!target || !target.addEventListener || !gestureFn) return;
+    GESTURE_TYPES.forEach((type) => {
+      try {
+        target.addEventListener(type, gestureFn, { capture: true });
+        gestureTargets.push([target, type]);
+      } catch (_) { /* odd embeddings */ }
+    });
+  }
+  function stopGestures() {
+    gestureTargets.forEach(([target, type]) => {
+      try { target.removeEventListener(type, gestureFn, { capture: true }); } catch (_) { /* gone */ }
+    });
+    gestureTargets = [];
+    gestureArmed = false;
+  }
+  function attachFrame(frame) {
+    if (!gestureArmed) return;
+    try {
+      if (frame && frame.contentWindow) listenOn(frame.contentWindow);
+    } catch (_) { /* cross-origin frame: ignore */ }
+  }
   function autoAboutBlank() {
     if (global.self !== global.top) return false;
     if (read("graip_autoAB", "no") !== "yes") return false;
@@ -634,26 +658,22 @@ ${extraCss || ""}
     if (global.document && !autoGesture) {
       if (!autoPending) {
         autoPending = true;
-        const gesture = () => { autoGesture = true; autoPending = false; autoAboutBlank(); };
+        stopGestures();
+        // CR-15: the listeners are not "once". A blocked popup leaves them armed for the next gesture;
+        // they come off only after the window opens.
+        gestureFn = () => {
+          autoGesture = true;
+          autoPending = false;
+          if (autoAboutBlank()) stopGestures();
+        };
+        gestureArmed = true;
         // A click inside #contentFrame or a viewframe never reaches the shell
         // document, so any first pointer or key gesture counts.
-        [global.document, global].forEach((target) => {
-          if (!target || !target.addEventListener) return;
-          ["click", "pointerdown", "keydown"].forEach((type) => {
-            try { target.addEventListener(type, gesture, { once: true, capture: true }); } catch (_) { /* odd embeddings */ }
-          });
-        });
+        listenOn(global.document);
+        listenOn(global);
         // A click inside #contentFrame or a viewframe may not reach the shell
         // document; if the frame is same-origin, listen inside it too.
         // m4-7: re-attach on each frame load so the listener survives navigation.
-        const attachFrame = (frame) => {
-          try {
-            if (!frame || !frame.contentWindow || !frame.contentWindow.addEventListener) return;
-            ["click", "pointerdown", "keydown"].forEach((type) => {
-              frame.contentWindow.addEventListener(type, gesture, { once: true, capture: true });
-            });
-          } catch (_) { /* cross-origin frame: ignore */ }
-        };
         try {
           const frame = global.document.querySelector("#contentFrame");
           attachFrame(frame);

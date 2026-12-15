@@ -2,6 +2,7 @@
   "use strict";
 
   const FAVORITES_KEY = "graip_gamesFavorites";
+  const FAVORITES_MAX = 500;  // the settings backup keeps at most 500 favorites; more would be dropped on export
   const RECENT_KEY = "graip_gamesRecent";
 
   function readList(storage, key) {
@@ -157,6 +158,8 @@
     }
     const random = gamesRoot.querySelector("[data-games-random]");
     if (random) random.disabled = shown.size === 0;
+    const randomNote = gamesRoot.querySelector(".games-random-note");
+    if (randomNote) randomNote.hidden = shown.size > 0;
   }
 
   function addTileFavorite(tile) {
@@ -176,6 +179,12 @@
       event.preventDefault();
       event.stopPropagation();
       const list = stateList(FAVORITES_KEY);
+      if (!list.includes(key) && list.length >= FAVORITES_MAX) {
+        const toast = root.showToast || (root.parent && root.parent.showToast);
+        if (typeof toast === "function") toast("error", "Favorites are full (500). Remove one to add another.");
+        logAction("favorites full");
+        return;
+      }
       const next = list.includes(key) ? list.filter((entry) => entry !== key) : [key, ...list];
       setStateList(FAVORITES_KEY, next);
       logAction("toggle game favorite");
@@ -185,6 +194,7 @@
   }
 
   function seedTiles() {
+    ensurePinned();  // CR-19: create pinned cards first, so the loop below decorates them too
     container.querySelectorAll(".game-launch-card").forEach((tile) => {
       const heading = tile.querySelector(".app-title-h2");
       if (!heading) return;
@@ -211,7 +221,6 @@
         if (art.getAttribute("aria-hidden") !== "true") art.setAttribute("aria-hidden", "true");
       }
     });
-    ensurePinned();
     refresh();
   }
 
@@ -320,6 +329,13 @@
     });
     controls.append(tabGroup, random);
     gamesRoot.insertBefore(controls, container);
+    const randomNote = document.createElement("p");
+    randomNote.className = "games-random-note";
+    randomNote.id = "games-random-note";
+    randomNote.textContent = "Add favorites or select All to use Random.";
+    randomNote.hidden = true;
+    random.setAttribute("aria-describedby", randomNote.id);
+    gamesRoot.insertBefore(randomNote, container);
 
     const empty = document.createElement("div");
     empty.className = "games-empty-state";

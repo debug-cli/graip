@@ -192,6 +192,7 @@
 
   function activate(index) {
     if (finished) return;
+    if (!board && pendingFlags.has(index)) return;  // CR-24: a flagged square is not revealed by a normal click
     const settings = currentDifficulty();
     if (!board) {
       board = logic.createMinesBoard(settings.rows, settings.columns, settings.mines, index);

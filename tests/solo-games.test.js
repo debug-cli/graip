@@ -64,7 +64,7 @@ test("Daily Word uses a QWERTY layout and keeps handlers live while loading its 
   assert.match(source, /guesses = parsed\.guesses\.map\(\(word\) => String\(word\)\.toLowerCase\(\)\)\.filter\(\(word\) => \/\^\[a-z\]\{5\}\$\/.test\(word\)\)/);
 });
 
-test("Back-to-games opens the drawer synchronously before the frame is removed", () => {
+test("Back-to-games navigates home first, then opens the drawer", () => {
   const frame = { removed: false };
   const calls = [];
   const host = {
@@ -74,7 +74,7 @@ test("Back-to-games opens the drawer synchronously before the frame is removed",
   };
   vm.runInNewContext(read("assets/js/solo-game-logic.js"), { window: host });
   assert.equal(host.GraipSoloGames.returnToGames(host), true);
-  assert.deepEqual(calls, ["drawer-open", "navigate:home?launch=1"]);
+  assert.deepEqual(calls, ["navigate:home?launch=1", "drawer-open"]);
   assert.equal(frame.removed, true);
 });
 

@@ -37,6 +37,7 @@
   const state = {
     entries: [],
     seq: 0,
+    gen: 0,  // CR-34: clear generation; entries older than the stored generation are dropped
     verbose: true,
     listeners: new Set(),
     persistTimer: null,
@@ -52,11 +53,12 @@
     broadcastChannel.onmessage = (event) => {
       if (event && event.data && event.data.kind === 'graip-log' && event.data.entry) {
         // B5-2: only the top-level shell stores broadcast entries, and only
-        // from other instances. Assign a local seq so merge keys stay unique.
+        // from other instances. CR-33: the sender's seq is kept, as _ingest does;
+        // the instance (the sender's id) keeps the merge key unique.
         if (!isFrameWindow()) {
           if (event.data.from === state.instanceId) return;
           try {
-            const entry = Object.assign({}, event.data.entry, { seq: ++state.seq, instance: event.data.from });
+            const entry = Object.assign({}, event.data.entry, { instance: event.data.from });
             state.entries.push(entry);
             if (state.entries.length > MEMORY_LIMIT) state.entries.splice(0, state.entries.length - MEMORY_LIMIT);
             mirror(entry.level, entry.category, entry.message, entry.data);
@@ -215,13 +217,28 @@
    * Keys are instanceId:seq, so overlapping seq numbers never collide, and
    * entries older than the last clear() are dropped.
    */
+  // CR-34: the clear generation. The stored generation is the highest one any tab has seen;
+  // this tab adopts it, so an older tab's entries are dropped after a clear in another tab.
+  function clearFloor(buffer) {
+    const stored = buffer && typeof buffer.clearGen === "number" ? buffer.clearGen : 0;
+    return Math.max(state.gen, stored);
+  }
+
+  // An entry is cut when it belongs to an older generation. Legacy entries without a generation
+  // use the old timestamp cutoff, so a buffer written by an earlier build still clears.
+  function isCleared(e, buffer, floor) {
+    if (typeof e.gen === "number") return e.gen < floor;
+    const clearedAt = buffer && buffer.clearedAt ? String(buffer.clearedAt) : null;
+    return !!clearedAt && String(e.at) <= clearedAt;
+  }
+
   function mergedEntries() {
     const buffer = readBuffer();
-    const clearedAt = buffer && buffer.clearedAt ? String(buffer.clearedAt) : null;
+    const floor = clearFloor(buffer);
     const byKey = new Map();
     const add = (e) => {
       if (!e || typeof e.seq !== "number") return;
-      if (clearedAt && String(e.at) <= clearedAt) return;
+      if (isCleared(e, buffer, floor)) return;
       byKey.set((e.instance || "?") + ":" + e.seq, e);
     };
     if (buffer) buffer.entries.forEach(add);
@@ -235,17 +252,18 @@
     try {
       const memory = state.entries.slice(-STORAGE_LIMIT).map((e) => Object.assign({}, e, { instance: e.instance || state.instanceId }));
       const prev = readBuffer();
-      const clearedAt = prev && prev.clearedAt ? String(prev.clearedAt) : null;
+      const floor = clearFloor(prev);
+      state.gen = floor;  // CR-34: adopt the newest generation seen in storage
       const byKey = new Map();
       const add = (e) => {
         if (!e || typeof e.seq !== "number") return;
-        if (clearedAt && String(e.at) <= clearedAt) return;
+        if (isCleared(e, prev, floor)) return;
         byKey.set((e.instance || "?") + ":" + e.seq, e);
       };
       if (prev) prev.entries.forEach(add);
       memory.forEach(add);
       const out = { version: VERSION, savedAt: now(), entries: Array.from(byKey.values()).sort(byTime).slice(-STORAGE_LIMIT) };
-      if (clearedAt) out.clearedAt = clearedAt;
+      if (floor > 0) out.clearGen = floor;
       store.setItem(KEYS.buffer, JSON.stringify(out));
     } catch (error) {
       // quota: drop the stored copy rather than break the page
@@ -265,6 +283,7 @@
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!parsed || !Array.isArray(parsed.entries)) return;
+      state.gen = Math.max(state.gen, typeof parsed.clearGen === "number" ? parsed.clearGen : 0);  // CR-34
       // Keep the restored entries, but mark them so the current session's
       // timestamps stay honest.
       state.entries = parsed.entries.slice(-STORAGE_LIMIT).filter((e) => e && e.instance !== state.instanceId);
@@ -312,6 +331,7 @@
 
       const entry = {
         seq: ++state.seq,
+        gen: state.gen,
         at: now(),
         level: safeLevel,
         category: String(category || "app").slice(0, 40),
@@ -341,8 +361,10 @@
             forwarded = global.top.GraipLog._ingest(entry) === true;
           }
         } catch (_) { /* cross-origin top: fall through */ }
+        // CR-35: a broadcast is not a confirmed collection. The entry is also kept here
+        // unless _ingest confirmed it, so a cloaked frame with no other tab does not lose it.
         if (!forwarded && broadcastChannel) {
-          try { broadcastChannel.postMessage({ kind: "graip-log", from: state.instanceId, entry }); forwarded = true; } catch (_) { /* ignore */ }
+          try { broadcastChannel.postMessage({ kind: "graip-log", from: state.instanceId, entry }); } catch (_) { /* ignore */ }
         }
       }
 
@@ -361,6 +383,15 @@
     }
   }
 
+  function ownsServiceWorkerReports() {
+    if (!isFrameWindow()) return true;
+    try {
+      return !(global.top && global.top.GraipLog && typeof global.top.GraipLog._ingest === "function");
+    } catch (_) {
+      return true;  // cross-origin top: this frame is the only place the report can go
+    }
+  }
+
   const COALESCE_MS = 5000;
   const coalesced = new Map();
 
@@ -370,18 +401,25 @@
    */
   function coalesce(entry) {
     if (entry.category !== "proxy" || entry.message !== "request proxied") return false;
+    // CR-31: only debug reports fold. A warn or error report keeps its own row.
+    if (entry.level !== "debug") return false;
     if (!entry.data || typeof entry.data.url !== "string") return false;
     let host = entry.data.url;
     try { host = new URL(entry.data.url).host; } catch (_) { /* keep raw */ }
+    // CR-31: one slot per host and status, so a 200 never folds into a 500 row.
+    const key = host + " " + String(entry.data.status);
     const nowMs = Date.now();
-    const slot = coalesced.get(host);
-    if (slot && nowMs - slot.started < COALESCE_MS && slot.entry.data) {
+    const slot = coalesced.get(key);
+    // CR-32: a slot only folds into a row that is still in memory and from the current generation.
+    const live = !!slot && slot.entry.gen === state.gen && state.entries.indexOf(slot.entry) !== -1;
+    if (live && nowMs - slot.started < COALESCE_MS && slot.entry.data) {
       slot.entry.data.count = (slot.entry.data.count || 1) + 1;
       slot.entry.lastAt = entry.at;
+      notify(slot.entry);   // CR-30: the Debug panel shows the new count
       schedulePersist();
       return true;
     }
-    coalesced.set(host, { started: nowMs, entry });
+    coalesced.set(key, { started: nowMs, entry });
     return false;
   }
 
@@ -568,18 +606,21 @@
     },
 
     clear() {
+      const store = storage();
+      const stored = store ? readBuffer() : null;
+      // CR-34: a new generation. Every entry from before it is cut, including same-millisecond ones.
+      state.gen = clearFloor(stored) + 1;
       state.entries = [];
       state.seq = 0;
-      const store = storage();
+      coalesced.clear();  // CR-32: no slot survives a clear
       if (store) {
         try {
-          // One millisecond early, so the "log cleared" note itself survives the cutoff.
-          const stamp = new Date(Date.now() - 1).toISOString();
-          store.setItem(KEYS.buffer, JSON.stringify({ version: VERSION, savedAt: now(), entries: [], clearedAt: stamp }));
+          store.setItem(KEYS.buffer, JSON.stringify({ version: VERSION, savedAt: now(), entries: [], clearGen: state.gen }));
         } catch (error) {
           /* ignore */
         }
       }
+      // The note carries the new generation, so it is the first entry that survives the clear.
       log("info", "debug", "log cleared");
     },
 
@@ -744,8 +785,9 @@
           global.navigator.serviceWorker.addEventListener("message", (event) => {
             const payload = event && event.data && event.data.$graip$log;
             if (!payload || typeof payload !== "object") return;
-            // n5-8: log SW reports only in the top window to avoid duplicates.
-            if (typeof global.top !== 'undefined' && global.top !== global) return;
+            // CR-36: the window that owns the logger takes the report. A frame yields to a top window
+            // that has a logger, and takes it only when the top is a wrapper with none (the cloak).
+            if (!ownsServiceWorkerReports()) return;
             log(payload.level || "info", payload.category || "sw", payload.message || "", payload.data);
           });
           global.navigator.serviceWorker.addEventListener("controllerchange", () => {

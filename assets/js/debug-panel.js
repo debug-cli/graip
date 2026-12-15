@@ -38,6 +38,8 @@
     input.onchange = null;
     input.setAttribute("aria-label", options.label || options.id);
     input.addEventListener("change", () => options.onChange(input.checked));
+    // O2-01: the same role and aria-checked as the Settings switches.
+    if (global.GraipWorkspaceCore && global.GraipWorkspaceCore.decorateSwitch) global.GraipWorkspaceCore.decorateSwitch(input);
 
     return label;
   }
@@ -453,6 +455,10 @@
   global.GraipProbeAll = probeAllWispRoutes;
 
   function boot() {
+    // O2-01: every existing Settings switch gets role=switch and a live aria-checked.
+    if (global.GraipWorkspaceCore && global.GraipWorkspaceCore.decorateSwitch) {
+      doc.querySelectorAll(".switch input").forEach((input) => global.GraipWorkspaceCore.decorateSwitch(input));
+    }
     applySavedCloak();
     bindPanicControls();
     bindDebugControls();

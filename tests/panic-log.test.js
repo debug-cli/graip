@@ -216,10 +216,10 @@ test("log_clears_and_persists_through_storage", async () => {
   assert.equal(log.entries().length, 1);
   assert.equal(log.entries()[0].message, "log cleared");
   const clearedRaw = localStorage.getItem("graip_debugLog");
-  assert.ok(clearedRaw, "clear writes an empty buffer with a clearedAt stamp");
+  assert.ok(clearedRaw, "clear writes an empty buffer with a clear generation");
   const cleared = JSON.parse(clearedRaw);
   assert.equal(cleared.entries.length, 0);
-  assert.ok(cleared.clearedAt, "clear stamps clearedAt");
+  assert.ok(cleared.clearGen >= 1, "clear stamps the new generation (CR-34)");
 });
 
 test("every_first_party_page_captures_errors", () => {

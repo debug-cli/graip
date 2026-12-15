@@ -136,13 +136,20 @@
     background-color: var(--bg-3);
     color: var(--text);
 }
-/* R7-06: the Wisp picker has 100+ entries and long host names. The list is capped
-   to the viewport and long names end in an ellipsis instead of spilling out. */
+/* R7-06: the Wisp picker has 100+ entries and long host names. Long names end in an
+   ellipsis instead of spilling out. R7b-04: the open height is set on open by
+   dropdown.js (--wisp-list-max) from the room the panel really has. */
 .wisp-options {
-    max-height: min(400px, 55dvh);
+    max-height: 0;
 }
 .wisp-options.wisp-show {
-    max-height: min(400px, 55dvh);
+    max-height: var(--wisp-list-max, min(400px, 55dvh));
+}
+.wisp-options.wisp-up {
+    top: auto;
+    bottom: 100%;
+    margin-top: 0;
+    margin-bottom: 5px;
 }
 .wisp-options div {
     overflow: hidden;

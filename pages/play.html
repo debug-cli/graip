@@ -381,6 +381,9 @@
 
         if (useOverlay === "yes" && gameurl && openedFromGamesMenu) {
             initOverlay()
+            // CR-27: the game bubble opens the overlay, so it shows only once the overlay handler is installed.
+            window.GraipOverlayReady = true
+            window.dispatchEvent(new Event("graipOverlayReady"))
         }
 
         function initOverlay() {

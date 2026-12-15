@@ -98,13 +98,26 @@
   function decode(code) { if (typeof code !== 'string' || code.length > 16000) throw Error('Invalid code'); const x = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); if (x.format !== 'graip-look' || !validLook(x.look)) throw Error('Invalid appearance code'); return x.look; }
   // O1-02: "Welcome back" for returning visitors. Every storage call is guarded; if
   // storage cannot be written or read, the plain title is shown, never "back".
-  const VISIT_KEY = 'graip:visits', WELCOME_FLAG = 'graip:welcomeBackShown', RETURN_MS = 30 * 60 * 1000;
+  // CR-37: the keys follow the graip_ prefix. Values stored under the old graip:* names move once.
+  const VISIT_KEY = 'graip_visits', WELCOME_FLAG = 'graip_welcomeBackShown', RETURN_MS = 30 * 60 * 1000;
+  const OLD_VISIT_KEY = 'graip:visits', OLD_WELCOME_FLAG = 'graip:welcomeBackShown';
+  function moveOldKey(store, from, to) {
+    try {
+      if (!store || typeof store.getItem !== 'function') return;
+      const old = store.getItem(from);
+      if (old === null) return;
+      if (store.getItem(to) === null) store.setItem(to, old);
+      store.removeItem(from);
+    } catch (_) { /* blocked storage: the new key simply starts empty */ }
+  }
   function welcomeState(local, session, now) {
     const plain = { returning: false, title: 'Welcome to graip' };
     try {
       if (!local || typeof local.setItem !== 'function') return plain;
-      local.setItem('graip:probe', '1');
-      local.removeItem('graip:probe');
+      local.setItem('graip_probe', '1');
+      local.removeItem('graip_probe');
+      moveOldKey(local, OLD_VISIT_KEY, VISIT_KEY);
+      moveOldKey(session, OLD_WELCOME_FLAG, WELCOME_FLAG);
       const prev = JSON.parse(local.getItem(VISIT_KEY) || 'null');
       const last = prev && typeof prev.last === 'number' ? prev.last : null;
       const first = prev && typeof prev.first === 'number' ? prev.first : now;
@@ -119,7 +132,17 @@
       return plain;
     }
   }
-  const api = {defaults,variables,engines,valid,validate,parse,palette,search,shouldSleep,mask,encode,decode,lookKeys,url,icon,isPlayLaunch,resolvePlayTarget,GAME_ROOTS,welcomeState};
+  // O2-01: a checkbox used as a switch announces role=switch, and aria-checked follows every change.
+  // Shared by the Workspace settings, the tile toggles and the debug-panel switches.
+  function decorateSwitch(input) {
+    if (!input || typeof input.setAttribute !== 'function') return input;
+    input.setAttribute('role', 'switch');
+    const sync = () => input.setAttribute('aria-checked', input.checked ? 'true' : 'false');
+    sync();
+    if (typeof input.addEventListener === 'function') input.addEventListener('change', sync);
+    return input;
+  }
+  const api = {defaults,variables,engines,valid,validate,parse,palette,search,shouldSleep,mask,encode,decode,lookKeys,url,icon,isPlayLaunch,resolvePlayTarget,GAME_ROOTS,welcomeState,decorateSwitch};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.GraipWorkspaceCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

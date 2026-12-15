@@ -8,8 +8,9 @@
 
   // The omnibox, the tab strip and the game bubble are the surfaces that show the glass.
   // .browser-controls is a fixed 200 px transparent wrapper, so it is not a target.
-  const TARGETS = ['#searchbar', '.tabs .tab', '.tabs .newtab', '#ws-pill', '.searchathome', '.graip-bubble'];
-  const MAX_TARGETS = 6;
+  // Order is priority: the Home and bubble surfaces come before the tabs, so many tabs never push them out.
+  const TARGETS = ['#ws-pill', '.searchathome', '.graip-bubble', '#searchbar', '.tabs .tab.active', '.tabs .newtab', '.tabs .tab'];
+  const MAX_TARGETS = 6;   // counts visible targets only
   const BEZEL = 24;          // px band near each edge that bends the backdrop
   const MAP_MAX = 640;       // cap on the map resolution (CSS px)
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -110,12 +111,43 @@
     return f;
   }
 
-  function detach(el) {
-    const id = state.filters.get(el);
-    if (id) {
-      const f = doc.getElementById(id);
-      if (f) f.remove();
+  // Box of a target in CSS px, or null when it has no layout box.
+  function boxOf(el) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return { rw: r.width, rh: r.height, w: Math.max(1, Math.min(MAP_MAX, Math.round(r.width))), h: Math.max(1, Math.min(MAP_MAX, Math.round(r.height))) };
+  }
+
+  // A target is shown only when it and every ancestor are displayed and visible at opacity above 0.
+  // The browser frame hides by opacity, so checking the element alone is not enough.
+  function shown(el) {
+    for (let n = el; n; n = n.parentElement) {
+      const cs = global.getComputedStyle ? global.getComputedStyle(n) : null;
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) return false;
     }
+    return !!el.getClientRects().length;
+  }
+
+  // Put a fresh filter on el. An old filter for el is removed first, so the element keeps its observation.
+  function build(el, box) {
+    const old = state.filters.get(el);
+    if (old) old.node.remove();
+    const url = mapURL(box.w, box.h);
+    if (!url) { detach(el); return; }
+    state.seq += 1;
+    const id = 'lg-filter-' + state.seq;
+    const node = buildFilter(id, box.rw, box.rh, url);
+    ensureDefs().append(node);
+    const css = `url(#${id}) blur(3px) saturate(1.5)`;
+    el.style.backdropFilter = css;
+    el.style.webkitBackdropFilter = css;
+    state.filters.set(el, { node, w: box.w, h: box.h });
+    if (!old && state.observer) state.observer.observe(el);
+  }
+
+  function detach(el) {
+    const old = state.filters.get(el);
+    if (old) old.node.remove();
     el.style.backdropFilter = '';
     el.style.webkitBackdropFilter = '';
     state.filters.delete(el);
@@ -123,34 +155,28 @@
   }
   function detachAll() { [...state.filters.keys()].forEach(detach); }
 
-  function attach(el) {
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) { detach(el); return; }
-    const w = Math.max(1, Math.min(MAP_MAX, Math.round(r.width)));
-    const h = Math.max(1, Math.min(MAP_MAX, Math.round(r.height)));
-    const url = mapURL(w, h);
-    if (!url) return;
-    state.seq += 1;
-    const id = 'lg-filter-' + state.seq;
-    ensureDefs().append(buildFilter(id, r.width, r.height, url));
-    el.style.backdropFilter = `url(#${id}) blur(3px) saturate(1.5)`;
-    el.style.webkitBackdropFilter = `url(#${id}) blur(3px) saturate(1.5)`;
-    state.filters.set(el, id);
-    if (state.observer) state.observer.observe(el);
-  }
-
   function refresh() {
     const on = state.enabled && supported() && !reducedTransparency();
     doc.documentElement.classList.toggle('ws-liquid', on);
     if (!on) { detachAll(); return; }
     state.passes = passesFor(global.navigator && global.navigator.deviceMemory);
-    const found = [];
-    TARGETS.forEach((sel) => doc.querySelectorAll(sel).forEach((el) => { if (found.length < MAX_TARGETS && !found.includes(el)) found.push(el); }));
-    [...state.filters.keys()].forEach((el) => { if (!found.includes(el)) detach(el); });
-    found.forEach((el) => {
-      // Hidden elements get no filter; it returns when they show again.
-      if (!el.getClientRects().length) { detach(el); return; }
-      if (!state.filters.has(el)) attach(el);
+    const candidates = [];
+    TARGETS.forEach((sel) => doc.querySelectorAll(sel).forEach((el) => { if (!candidates.includes(el)) candidates.push(el); }));
+    const keep = [];
+    const boxes = new Map();
+    for (const el of candidates) {
+      if (keep.length >= MAX_TARGETS) break;
+      const box = boxOf(el);
+      if (!box || !shown(el)) continue;   // hidden targets use no slot and no filter
+      keep.push(el);
+      boxes.set(el, box);
+    }
+    [...state.filters.keys()].forEach((el) => { if (!keep.includes(el)) detach(el); });
+    keep.forEach((el) => {
+      const box = boxes.get(el);
+      const old = state.filters.get(el);
+      if (old && old.w === box.w && old.h === box.h) return;  // same rounded size: keep the filter
+      build(el, box);
     });
   }
 
@@ -160,14 +186,17 @@
   }
 
   if (global.ResizeObserver) {
+    // Only a size change matters. refresh() rebuilds the targets whose rounded size moved, in place.
     state.observer = new global.ResizeObserver(() => {
       global.clearTimeout(state.timer);
-      state.timer = global.setTimeout(() => { detachAll(); refresh(); }, RESIZE_MS);
+      state.timer = global.setTimeout(refresh, RESIZE_MS);
     });
   }
   doc.addEventListener('visibilitychange', () => {
     if (doc.hidden) detachAll(); else refresh();
   });
+  // Opacity transitions (browser frame open and close) change what is shown.
+  doc.addEventListener('transitionend', (e) => { if (e && e.propertyName === 'opacity') refresh(); });
 
   global.GraipLiquid = { supported, apply, refresh };
   state.enabled = wantsOn();
