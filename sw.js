@@ -5,8 +5,6 @@ if (navigator.userAgent.includes("Firefox")) {
 	});
 }
 
-// s16 asked me to credit swium, so here you go. happy now?
-
 // Scramjet's service worker half. Proxied requests are routed back to the page
 // that owns the frame, and the cookie jar lives with that page too, so nothing
 // proxy related is kept in here.
