@@ -37,8 +37,9 @@
   // The refraction bezel (R9-08). The bend runs along the rim in a band whose width follows the element radius.
   // BEZEL_DEPTH is the largest move as a share of the band. BEZEL_POWER eases the move to flat at the band's
   // inner edge. With these values the content never folds over itself (the tests check the map bytes), so nothing tears.
-  const BEZEL_MIN = 12;
-  const BEZEL_MAX = 20;
+  const BEZEL_MIN = 16;
+  const BEZEL_MAX = 40;
+  const BEZEL_RADIUS = 1.5;
   const BEZEL_DEPTH = 0.55;
   const BEZEL_POWER = 1.5;
 
@@ -86,11 +87,11 @@
     if (state.reducedMotion) return 'Reduce motion is on, so the glass keeps its plain look. Turn it off in Settings to adjust it.';
     return '';
   }
-  // Pure: the bend band (px) along the rim: the element radius, kept within 12 to 20 px and within half the short side.
+  // Pure: the bend band (px) along the rim: 1.5 times the element radius, kept within 16 to 40 px and within half the short side.
   function bezelBand(radius, w, h) {
     const side = Math.min(Number(w) || 0, Number(h) || 0) / 2;
-    const r = Math.max(0, Math.round(Number(radius) || 0));
-    return Math.max(0, Math.round(Math.min(Math.max(BEZEL_MIN, Math.min(BEZEL_MAX, r)), side)));
+    const r = Math.max(0, Number(radius) || 0);
+    return Math.max(0, Math.round(Math.min(Math.max(BEZEL_MIN, Math.min(BEZEL_MAX, r * BEZEL_RADIUS)), side)));
   }
   // Pure: the largest move in px at full refraction (the High maximum), for a band.
   function bezelDepth(band) { return BEZEL_DEPTH * band; }
@@ -150,7 +151,7 @@
   global.GraipLiquidGlass = {
     supportedBy, refractionSupportedBy, reasonOff, tuningReasonOff, tuningFrom, presetFor, tintPercent,
     bezelBand, bezelDepth, bezelOffset, bezelScale, bezelField,
-    TARGETS, PRESETS, PRESET_NAMES, KEYS, RANGES, BEZEL: { MIN: BEZEL_MIN, MAX: BEZEL_MAX, DEPTH: BEZEL_DEPTH, POWER: BEZEL_POWER },
+    TARGETS, PRESETS, PRESET_NAMES, KEYS, RANGES, BEZEL: { MIN: BEZEL_MIN, MAX: BEZEL_MAX, RADIUS: BEZEL_RADIUS, DEPTH: BEZEL_DEPTH, POWER: BEZEL_POWER },
   };
 
   const doc = global.document;

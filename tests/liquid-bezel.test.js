@@ -97,12 +97,14 @@ function loadPure() { return loadBezelPage({}).pure; }
 
 test("R9-08: the bend band follows the element radius, kept between 12 and 20 px and inside the short side", () => {
   const pure = loadPure();
-  assert.equal(pure.bezelBand(28, 500, 56), 20, "a pill (radius 28) bends over 20 px");
-  assert.equal(pure.bezelBand(16, 300, 200), 16, "a radius inside the range is used as it is");
-  assert.equal(pure.bezelBand(8, 120, 30), 12, "a small radius still gets the 12 px minimum");
+  assert.equal(pure.bezelBand(28, 500, 56), 28, "a pill (radius 28, 56 px tall) is capped at half its height");
+  assert.equal(pure.bezelBand(16, 300, 200), 24, "the band is 1.5 times the radius");
+  assert.equal(pure.bezelBand(8, 120, 30), 15, "a small radius is capped at half the 30 px height");
+  assert.equal(pure.bezelBand(0, 300, 200), 16, "a square corner still gets the 16 px minimum");
+  assert.equal(pure.bezelBand(40, 300, 300), 40, "a large radius gets the 40 px maximum");
   assert.equal(pure.bezelBand(40, 20, 20), 10, "the band never passes half the short side");
   assert.equal(pure.bezelBand(0, 0, 0), 0, "an empty element has no band");
-  assert.deepEqual(plain(pure.BEZEL), { MIN: 12, MAX: 20, DEPTH: 0.55, POWER: 1.5 });
+  assert.deepEqual(plain(pure.BEZEL), { MIN: 16, MAX: 40, RADIUS: 1.5, DEPTH: 0.55, POWER: 1.5 });
 });
 
 test("R9-08: the largest move stays below two thirds of the band, and the falloff is flat at the inner edge", () => {
@@ -129,6 +131,7 @@ test("R9-08: the scale follows the strength; Balanced (60) is 60% of the High be
   assert.equal(pure.bezelScale(0, 20), 0, "no refraction, no move");
   assert.equal(pure.bezelScale(250, 20), 22, "a strength above 100 is clamped");
   assert.equal(pure.bezelScale(100, 12), 13.2, "a narrow band gets a smaller scale");
+  assert.equal(pure.bezelScale(100, 40), 44, "a 40 px band moves 22 px at the rim at High");
 });
 
 test("R9-08: the map is a bezel: flat in the centre, pointing inward at each edge, diagonal at a corner", () => {
@@ -154,8 +157,9 @@ test("R9-08: the map is a bezel: flat in the centre, pointing inward at each edg
   const lastK = ((cornerH - 1) * cornerW + (cornerW - 1)) * 4;
   assert.ok(cornerMap[lastK] < 128 && cornerMap[lastK + 1] < 128, "the bottom-right corner moves diagonally inward");
 
-  const deep = at(Math.floor(w / 2), band + 3);
-  assert.ok(Math.abs(deep[0] - 128) <= 1 && Math.abs(deep[1] - 128) <= 1, "past the band the map is flat");
+  const tall = pure.bezelField(300, 120, 28, pure.bezelBand(28, 300, 120));
+  const deepK = (60 * 300 + 150) * 4;
+  assert.ok(Math.abs(tall[deepK] - 128) <= 1 && Math.abs(tall[deepK + 1] - 128) <= 1, "past the band the map is flat");
 });
 
 test("R9-08: the bend never folds: along a rim, the sampled positions keep their order on the real map bytes", () => {
@@ -208,7 +212,7 @@ test("R9-08: each pill gets a bezel filter sized to it, at the Balanced strength
   assert.equal(filter.attrs["color-interpolation-filters"], "sRGB", "the map is read as raw values, not converted");
   assert.equal(filter.attrs.width, "1", "the filter region is the element box");
   assert.ok(filter.children[0].attrs.href.startsWith("data:image/png"), "the map is a PNG built from the element size");
-  assert.equal(filter.children[1].attrs.scale, "13.2", "Balanced is 60% of the 22 px High scale on a 20 px band");
+  assert.equal(filter.children[1].attrs.scale, "18.5", "Balanced is 60% of the High scale on the 28 px pill band");
 });
 
 test("R9-08: elements of one size share a filter, and a strength change rescales it live", () => {
@@ -216,14 +220,14 @@ test("R9-08: elements of one size share a filter, and a strength change rescales
   assert.equal(page.pills[0].style.props["--lg-refract"], page.pills[1].style.props["--lg-refract"], "the same filter");
   assert.equal(page.defsChildren.length, 1, "one filter for two elements of one size");
   assert.equal(page.api.setTuning("refraction", 100), true);
-  assert.equal(page.defsChildren[0].children[1].attrs.scale, "22", "the High strength applies on the next refresh");
+  assert.equal(page.defsChildren[0].children[1].attrs.scale, "30.8", "the High strength applies on the next refresh");
   assert.equal(page.store.get("graip_liquidPreset"), "custom", "a slider change is Custom when no preset matches");
 });
 
 test("R9-08: a tab with a small radius gets its own narrow band, and the filters follow the sizes on screen", () => {
   const page = loadBezelPage({ pills: [{ w: 300, h: 56, radius: 28 }, { w: 120, h: 30, radius: 8 }] });
   assert.equal(page.defsChildren.length, 2, "one filter per size");
-  assert.equal(page.defsChildren[1].children[1].attrs.scale, "7.9", "the 12 px band at Balanced");
+  assert.equal(page.defsChildren[1].children[1].attrs.scale, "9.9", "the 15 px band at Balanced");
   assert.notEqual(page.pills[0].style.props["--lg-refract"], page.pills[1].style.props["--lg-refract"]);
 });
 
