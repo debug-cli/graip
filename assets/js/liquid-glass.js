@@ -4,6 +4,8 @@
  * applied through backdrop-filter: url(#graip-lg). Other browsers keep the blur only.
  * This module decides whether the glass may be on, applies the performance preset and the sliders as CSS
  * variables, logs each change (values only), and tells the Settings controls why they are disabled.
+ * High and Balanced run the full glass (live blur and refraction). Low runs the static style: no
+ * backdrop-filter and no SVG filter, only translucency, a baked rim and an inner edge sheen.
  * Off under prefers-reduced-transparency (the system "Transparency effects" setting); the reason is shown. */
 (function (global) {
   'use strict';
@@ -27,8 +29,7 @@
   const RANGES = { transparency: [0, 100], blur: [0, 40], refraction: [0, 100] };
   // Storage keys (graip_ prefix, listed in the settings-backup allowlist).
   const KEYS = { preset: 'graip_liquidPreset', transparency: 'graip_liquidTransparency', blur: 'graip_liquidBlur', refraction: 'graip_liquidRefraction' };
-  // Below this blur the glass is flat: no sheen, no rim highlight, no refraction.
-  const LITE_BLUR = 8;
+  // The Low preset uses the static style (no backdrop-filter, no SVG filter): see liquid-glass.css.
   // The displacement scale per point of refraction strength (feDisplacementMap scale is in pixels).
   const REFRACTION_SCALE = 0.6;
 
@@ -79,7 +80,7 @@
 
   global.GraipLiquidGlass = {
     supportedBy, refractionSupportedBy, reasonOff, tuningReasonOff, tuningFrom, presetFor, tintPercent,
-    TARGETS, PRESETS, PRESET_NAMES, KEYS, RANGES, LITE_BLUR, REFRACTION_SCALE,
+    TARGETS, PRESETS, PRESET_NAMES, KEYS, RANGES, REFRACTION_SCALE,
   };
 
   const doc = global.document;
@@ -161,7 +162,8 @@
     state.reducedMotion = reducedMotion();
     state.on = state.wanted && state.supported && !state.reducedTransparency;
     state.tuning = storedTuning();
-    state.lite = state.tuning.blur < LITE_BLUR;
+    // Low is the static style: no live blur and no refraction, only translucency and baked edges.
+    state.lite = state.tuning.preset === 'low';
     const capable = state.on && refractionSupportedBy(global.CSS, global.navigator && global.navigator.userAgent)
       && !!(typeof doc.getElementById === 'function' && doc.getElementById(DISPLACE_ID));
     state.refract = !!(capable && state.tuning.refraction > 0 && !state.lite);

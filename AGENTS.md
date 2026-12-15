@@ -600,7 +600,7 @@ Never write a `cherri_*` key.
 | `graip_reduceMotion` | `yes`/`no` | `index.html` (`updateReducedMotion`) | `index.html`, `styles/index.css`, `assets/js/cursor.js` | ✅ |
 | `graip_particlesOn` | `yes`/`no` | `index.html` (`updatePJS`) | `index.html` | ✅ |
 | `graip_customCursor` | `yes`/`no` | `index.html` (`updateCur`); also forced to `no` by Reduced Motion (`updateReducedMotion` and the boot script, which never restores it) | `cursor.js`, `index.html` | ✅ |
-| `graip_liquidPreset` | `low`/`balanced`/`high`/`custom` | `assets/js/liquid-glass.js` (`setTuning`), `workspace.js` (Liquid Glass preset select) | `liquid-glass.js`, `workspace.js` | ✅ |
+| `graip_liquidPreset` | `low`/`balanced`/`high`/`custom` (`low` is the static style: no backdrop-filter or SVG filter, so blur and refraction sliders are off) | `assets/js/liquid-glass.js` (`setTuning`), `workspace.js` (Liquid Glass preset select) | `liquid-glass.js`, `workspace.js` | ✅ |
 | `graip_liquidTransparency` | whole number 0–100 (higher is more see-through) | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |
 | `graip_liquidBlur` | whole number 0–40, in px | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |
 | `graip_liquidRefraction` | whole number 0–100 (displacement strength; Chromium only) | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |

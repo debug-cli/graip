@@ -45,7 +45,9 @@ html.ws-liquid.ws-liquid-refract .settings-container {
   -webkit-backdrop-filter: url(#graip-lg) blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
   backdrop-filter: url(#graip-lg) blur(var(--lg-blur, 16px)) saturate(180%) brightness(1.08);
 }
-/* Lite (Low preset and small blur): a flat tint with a plain edge, no sheen and no rim highlight. */
+/* Low preset (static style): no backdrop-filter and no SVG filter at all, so nothing is recomputed per frame.
+ * The lens look is baked in: a translucent tint, a gradient rim (lit top edge), an inner shadow along the bottom
+ * and an inner edge sheen. It reads as glass without live blur or refraction. */
 html.ws-liquid.ws-liquid-lite #ws-pill,
 html.ws-liquid.ws-liquid-lite .searchathome,
 html.ws-liquid.ws-liquid-lite .graip-bubble,
@@ -53,9 +55,24 @@ html.ws-liquid.ws-liquid-lite #searchbar,
 html.ws-liquid.ws-liquid-lite .tabs .tab,
 html.ws-liquid.ws-liquid-lite .tabs .newtab,
 html.ws-liquid.ws-liquid-lite .settings-container {
-  background: color-mix(in srgb, var(--bg, #220f17) var(--lg-tint, 29%), transparent);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.02) 46%, rgba(255, 255, 255, 0.07) 100%),
+    color-mix(in srgb, var(--bg, #220f17) var(--lg-tint, 35%), transparent);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top-color: rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -10px 16px -12px rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 6px 16px rgba(0, 0, 0, 0.25);
+}
+html.ws-liquid.ws-liquid-lite .tabs .tab.active,
+html.ws-liquid.ws-liquid-lite .tabs .tab:hover {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%),
+    color-mix(in srgb, var(--bg-3, #3a2030) 30%, transparent);
 }
 /* A solid fallback for the reduced-transparency setting: the glass is not drawn at all. */
 @media (prefers-reduced-transparency: reduce) {

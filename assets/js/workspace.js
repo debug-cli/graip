@@ -125,10 +125,13 @@
     g.append(note);
     function sync(){
       const t=api.tuning();const why=api.tuningReason();const off=!!why;
+      // Low is the static style: blur and refraction have no live effect there, so their sliders are disabled.
+      const low=t.preset==='low';
       preset.value=t.preset;
-      rows.forEach(([k])=>{sliders[k].value=String(t[k]);sliders[k].disabled=off;});
+      rows.forEach(([k])=>{sliders[k].value=String(t[k]);sliders[k].disabled=off||(low&&k!=='transparency');});
       preset.disabled=off;
-      note.textContent=why;note.hidden=!why;
+      const lowNote=low&&!off?'Low uses the static look: no live blur or refraction, so those sliders are off. Transparency still applies. Choose Balanced, High or Custom to use them.':'';
+      note.textContent=why||lowNote;note.hidden=!(why||lowNote);
     }
     if(toggle)toggle.addEventListener('change',sync);
     sync();

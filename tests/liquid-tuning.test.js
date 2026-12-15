@@ -75,7 +75,6 @@ test("R9-06: the three presets carry the documented values, and Low has no refra
   assert.deepEqual(plain(pure.PRESETS.high), { transparency: 70, blur: 28, refraction: 100 });
   assert.deepEqual(plain(pure.PRESET_NAMES), ["low", "balanced", "high", "custom"]);
   assert.equal(pure.PRESETS.low.refraction, 0, "Low (Chromebook) has no refraction");
-  assert.ok(pure.PRESETS.low.blur < pure.LITE_BLUR, "Low is in the flat, lite look");
 });
 
 test("R9-06 storage: stored values are read, clamped and validated; missing values use the preset", () => {
@@ -189,4 +188,31 @@ test("R9-06 backup: the four Liquid Glass keys are on the allowlist, and import 
   const preset = find("graip_liquidPreset");
   assert.equal(api.sanitize(preset, "High").value, "high", "an enum matches case-insensitively to the offered value");
   assert.equal(api.sanitize(preset, "ultra").ok, false, "an unknown preset is refused");
+});
+
+test("Low is the static style (no backdrop-filter, no SVG filter), while Balanced and High keep the full glass", () => {
+  const low = loadGlass({ storage: { graip_workspace: JSON.stringify({ liquid: true }), graip_liquidPreset: "low" } });
+  assert.equal(low.root.classList.contains("ws-liquid-lite"), true, "Low selects the static style");
+  assert.equal(low.root.classList.contains("ws-liquid-refract"), false, "Low never uses the SVG filter");
+  assert.equal(low.api.tuning().preset, "low");
+
+  const balanced = loadGlass({});
+  assert.equal(balanced.root.classList.contains("ws-liquid-lite"), false, "Balanced keeps the live blur");
+  assert.equal(balanced.root.classList.contains("ws-liquid-refract"), true, "Balanced keeps the live refraction");
+
+  // A custom value keeps the full glass even when the blur is small: the static style is the Low preset only.
+  const custom = loadGlass({ storage: { graip_workspace: JSON.stringify({ liquid: true }), graip_liquidPreset: "custom", graip_liquidBlur: "4" } });
+  assert.equal(custom.root.classList.contains("ws-liquid-lite"), false, "Custom with a small blur still uses the full glass");
+});
+
+test("the static Low rule drops the backdrop-filter and keeps the baked rim and edge sheen", () => {
+  const css = fs.readFileSync(path.join(ROOT, "assets", "css", "liquid-glass.css"), "utf8");
+  const lite = css.indexOf("html.ws-liquid.ws-liquid-lite #ws-pill");
+  assert.ok(lite > 0, "the Low rule exists");
+  const block = css.slice(lite, css.indexOf("}", lite));
+  assert.ok(block.includes("backdrop-filter: none"), "Low turns the live blur off");
+  assert.ok(!block.includes("url(#"), "Low references no SVG filter");
+  const rule = css.slice(lite, css.indexOf("}", css.indexOf("box-shadow", lite)) + 1);
+  assert.ok(rule.includes("inset 0 1px 0"), "the lit top edge is baked in");
+  assert.ok(rule.includes("inset 0 -10px"), "the inner shadow is baked in");
 });
