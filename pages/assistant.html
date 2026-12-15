@@ -446,6 +446,47 @@
 
         input.placeholder = placeholders[Math.floor(Math.random() * placeholders.length)];
 
+        // Markdown output is parsed into an inert <template>, then rebuilt from an allowlist.
+        // Scripts, event handlers, frames, forms and javascript: URLs never reach the page, so an
+        // imported chat cannot run code when it renders. Rendering without marked stays plain text.
+        const SAFE_TAGS = new Set(["A","P","BR","HR","EM","STRONG","DEL","S","CODE","PRE","BLOCKQUOTE","UL","OL","LI","H1","H2","H3","H4","H5","H6","TABLE","THEAD","TBODY","TR","TH","TD","IMG","SPAN","DIV","SUP","SUB","KBD","MARK","DETAILS","SUMMARY","I","B","U"]);
+        const SAFE_ATTRS = new Set(["href","title","src","alt","class","colspan","rowspan","align","id"]);
+        function safeURL(value, allowImages) {
+            const v = String(value || "").trim();
+            if (/^(https?:|mailto:)/i.test(v)) return v;
+            if (allowImages && /^data:image\/(png|jpe?g|gif|webp);/i.test(v)) return v;
+            return "";
+        }
+        function cleanNode(node, doc) {
+            if (node.nodeType === 3) return doc.createTextNode(node.nodeValue);
+            if (node.nodeType !== 1) return null;
+            if (!SAFE_TAGS.has(node.tagName)) {
+                // keep the text of unknown elements, drop the element itself
+                const frag = doc.createDocumentFragment();
+                Array.from(node.childNodes).forEach((child) => { const c = cleanNode(child, doc); if (c) frag.appendChild(c); });
+                return frag;
+            }
+            const out = doc.createElement(node.tagName.toLowerCase());
+            Array.from(node.attributes).forEach((attr) => {
+                const name = attr.name.toLowerCase();
+                if (!SAFE_ATTRS.has(name) || name.indexOf("on") === 0) return;
+                if (name === "href") { const u = safeURL(attr.value, false); if (u) { out.setAttribute("href", u); out.setAttribute("rel", "noopener noreferrer"); out.setAttribute("target", "_blank"); } return; }
+                if (name === "src") { const u = safeURL(attr.value, true); if (u) out.setAttribute("src", u); return; }
+                out.setAttribute(name, attr.value);
+            });
+            Array.from(node.childNodes).forEach((child) => { const c = cleanNode(child, doc); if (c) out.appendChild(c); });
+            return out;
+        }
+        function sanitizeHTML(html) {
+            const tpl = document.createElement("template");
+            tpl.innerHTML = String(html);
+            const frag = document.createDocumentFragment();
+            Array.from(tpl.content.childNodes).forEach((child) => { const c = cleanNode(child, document); if (c) frag.appendChild(c); });
+            const holder = document.createElement("div");
+            holder.appendChild(frag);
+            return holder.innerHTML;
+        }
+
         function renderContent(container, markdown) {
             let processed = markdown.replace(/\\\[/g, '$$').replace(/\\\]/g, '$$');
             processed = processed.replace(/\\\(/g, '$').replace(/\\\)/g, '$');
@@ -457,7 +498,7 @@
                 return;
             }
 
-            container.innerHTML = marked.parse(processed);
+            container.innerHTML = sanitizeHTML(marked.parse(processed));
 
             if (typeof hljs !== "undefined") {
                 container.querySelectorAll("pre code").forEach((block) => {
@@ -496,8 +537,12 @@
         }
 
         // ---- O1-16 / O1-17: chats. The model (assistant-chats.js) logs only neutral labels.
+        // Reading window.localStorage can throw when the browser denies storage. The model
+        // accepts null and keeps the chats for this page only, so the handlers still install.
+        let chatStorage = null;
+        try { chatStorage = window.localStorage; } catch (_) { chatStorage = null; }
         const chats = GraipAssistantChats.create({
-            storage: window.localStorage,
+            storage: chatStorage,
             log: (label, data) => { if (window.GraipLog) GraipLog.action("assistant", label, data); },
         });
         const cont = document.querySelector(".messages-container");
@@ -731,7 +776,12 @@
             }
 
             // The reply is stored in the chat it was asked from, even if another chat is open now.
-            chats.reply(chatId, reply);
+            // A reply the store refuses (too long, too many messages) is replaced by a short note
+            // that can be saved, so the screen never shows an answer that is missing after a reload.
+            if (!chats.reply(chatId, reply)) {
+                reply = { role: "ai", kind: "text", text: "This answer could not be saved: it is too long for the chat. Try a shorter request." };
+                chats.reply(chatId, reply);
+            }
             renderList();
             if (chats.activeId() !== chatId) return;
             if (streamed) {

@@ -123,11 +123,23 @@
       return null;
     }
 
+    // Apply each change to the record as it is stored now, not to the copy this window loaded.
+    // Another window may have added or changed chats since, and saving the stale copy would drop them.
+    // This window keeps its own open chat when that chat still exists.
+    function sync() {
+      if (!storage) return;
+      var latest = read();
+      var active = state.active;
+      state = latest;
+      if (active && find(active)) state.active = active;
+    }
+
     function newId() {
       return "c" + now().toString(36) + Math.random().toString(36).slice(2, 8);
     }
 
     function startChat() {
+      sync();
       var chat = { id: newId(), title: DEFAULT_TITLE, archived: false, updated: now(), messages: [] };
       state.chats.push(chat);
       state.active = chat.id;
@@ -175,6 +187,7 @@
       },
 
       select: function (id) {
+        sync();
         if (!find(id)) return false;
         state.active = id;
         save();
@@ -183,6 +196,7 @@
       },
 
       rename: function (id, title) {
+        sync();
         var chat = find(id);
         var text = typeof title === "string" ? title.replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
         if (!chat || !text) return false;
@@ -193,6 +207,7 @@
       },
 
       setArchived: function (id, on) {
+        sync();
         var chat = find(id);
         if (!chat) return false;
         chat.archived = !!on;
@@ -206,6 +221,7 @@
       send: function (prompt, kind) {
         var text = String(prompt == null ? "" : prompt).trim().slice(0, MAX_TEXT);
         if (!text) return null;
+        sync();
         var chat = state.active ? find(state.active) : null;
         if (!chat || chat.archived) {
           if (state.chats.length >= MAX_CHATS) { log("send message", { ok: false, reason: "limit" }); return null; }
@@ -222,6 +238,7 @@
 
       /** Stores an assistant reply in the chat it was asked from, even if another chat is open now. */
       reply: function (id, message) {
+        sync();
         var chat = find(id);
         var clean = validMessage(Object.assign({}, message, { role: "ai" }));
         if (!chat || !clean || chat.messages.length >= MAX_MESSAGES) return false;

@@ -569,6 +569,7 @@ function nav(i) {
     const cTab = bTabs.find((t) => t.id === aTab);
     if (!cTab) return;
     cTab.history.push(url);
+    cTab.historyIndex++;
     cTab.url = url;
     go(url, cTab.id);
     graipLog.a("tab navigated", { tabId: cTab.id });

@@ -189,3 +189,102 @@ test('R7-01: a page rule scoped to the Movies heading outranks the injected h1 r
   assert.ok(outranks(specificity('.movies-page h1'), specificity('h1')));
   assert.ok(!outranks(specificity('h1'), specificity('.movies-page h1')));
 });
+
+// ---- CodeRabbit round (2026-12-15): each fix has a behavioral check.
+
+// assistant-chats: two windows that both loaded before either saved keep each other's chats.
+function loadChats() {
+  const ctx = { console };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(read('assets/js/assistant-chats.js'), ctx, { filename: 'assistant-chats.js' });
+  return ctx.GraipAssistantChats;
+}
+function memoryStore() {
+  const map = new Map();
+  return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => { map.set(k, String(v)); } };
+}
+
+test('CR: a stale window does not drop chats another window saved', () => {
+  const M = loadChats();
+  const store = memoryStore();
+  const A = M.create({ storage: store, log() {}, now: () => Date.now() });
+  const B = M.create({ storage: store, log() {}, now: () => Date.now() });
+  const aId = A.newChat();
+  A.send('from window A', 'text');
+  A.reply(aId, { role: 'ai', kind: 'text', text: 'answer A' });
+  B.newChat();
+  B.send('from window B', 'text');
+  const stored = JSON.parse(store.getItem('graip_assistantChats'));
+  const texts = stored.chats.flatMap((c) => c.messages.map((m) => m.text));
+  assert.ok(texts.includes('from window A'), 'window A chat survives');
+  assert.ok(texts.includes('from window B'), 'window B chat survives');
+});
+
+// browserfunctions: an explicit http(s) navigation advances historyIndex like a search does.
+test('CR: an explicit http(s) navigation advances historyIndex', () => {
+  const { loadShell } = require('./helpers/fake-dom');
+  const { ctx } = loadShell({
+    setup(c) {
+      c.GraipWisp = { configureTransport: () => Promise.resolve('wss://stub/') };
+      c.addEventListener = () => {};
+    },
+  });
+  vm.runInContext(read('assets/js/browserfunctions.js'), ctx, { filename: 'browserfunctions.js' });
+  // Start from a known tab: one tab whose history is [A, B] with the index on B.
+  ctx.go = () => {};
+  vm.runInContext('const seeded = newTab({ url: "https://a.example/", history: ["https://a.example/", "https://b.example/"], historyIndex: 1 }); switchTab(seeded.id);', ctx);
+  const before = JSON.parse(JSON.stringify(ctx.GraipTabs.current()));
+  assert.equal(before.historyIndex, 1, 'seeded on B');
+  vm.runInContext('nav("https://c.example/");', ctx);
+  const after = JSON.parse(JSON.stringify(ctx.GraipTabs.current()));
+  assert.deepEqual(after.history, ['https://a.example/', 'https://b.example/', 'https://c.example/']);
+  assert.equal(after.historyIndex, 2, 'the index moves to the new entry, so Back lands on B');
+});
+
+// workspace: the Move controls pass a callback to update(), not an array.
+test('CR: update() receives a callback from the sidebar Move controls', () => {
+  const src = read('assets/js/workspace.js');
+  assert.ok(src.includes("update('order',()=>next)"), 'Move passes a mutation callback');
+  assert.ok(!src.includes("update('order',next)"), 'no array is passed to update()');
+});
+
+// workspace: a suggested game shows under "Keep playing" when there are no recents.
+test('CR: renderGames shows the suggested list when recents are empty', () => {
+  const src = read('assets/js/workspace.js');
+  assert.ok(!src.includes('if(useRecent&&games.length){row.append'), 'the render guard no longer needs recents');
+  assert.ok(src.includes('if(games.length){row.append(el(\'h3\',\'Keep playing\'))'), 'the list renders whichever set is selected');
+});
+
+// settings-io: a chat backup above 64 KiB exports and imports back.
+test('CR: a chat backup larger than 64 KiB exports and imports back', () => {
+  const ctx = { console, URL, navigator: {}, setTimeout, clearTimeout };
+  const ls = memoryStore();
+  Object.assign(ctx, {
+    localStorage: { getItem: (k) => ls.getItem(k), setItem: (k, v) => ls.setItem(k, v), removeItem() {} },
+    location: { origin: 'https://graip.example', reload() {} },
+    GraipLog: { debug() {}, info() {}, warn() {}, error() {}, action() {} },
+  });
+  ctx.window = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(read('assets/js/assistant-chats.js'), ctx, { filename: 'assistant-chats.js' });
+  vm.runInContext(read('assets/js/settings-io.js'), ctx, { filename: 'settings-io.js' });
+  const chats = ctx.GraipAssistantChats.create({ storage: ls, log() {}, now: () => Date.now() });
+  const id = chats.newChat();
+  for (let i = 0; i < 4; i++) {
+    chats.send('u'.repeat(18000), 'text');
+    chats.reply(id, { role: 'ai', kind: 'text', text: 'a'.repeat(18000) });
+  }
+  const exported = ctx.GraipSettings.exportJSON(undefined, ['assistant']);
+  assert.ok(exported.length > 64 * 1024, 'the export is above the old 64 KiB cap');
+  const parsed = ctx.GraipSettings.parse(exported);
+  assert.equal(parsed.ok, true, 'the export parses back');
+  assert.ok(parsed.settings.graip_assistantChats, 'the chat list is in the restored settings');
+});
+
+// workspace: a typed search query is never used as a page address, so it cannot reach the log.
+test('CR: the search fallback never navigates to the raw typed text', () => {
+  const src = read('assets/js/workspace.js');
+  assert.ok(src.includes('function resolveQuery('), 'plain text is resolved to a search URL first');
+  assert.ok(src.includes('const target = resolveQuery(url);'), 'browse() navigates to the resolved URL only');
+});

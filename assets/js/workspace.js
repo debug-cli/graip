@@ -116,15 +116,51 @@
     if (holder.classList.contains('settings-hidden') && typeof root.toggleSettings === 'function') root.toggleSettings();
     if (typeof root.switchSettingsPage === 'function') root.switchSettingsPage(section);
   }
+  // A newtab window has no navTo/rSearch of its own. It navigates through the parent
+  // shell's nav() (the same path the newtab search form uses) and otherwise falls back
+  // to a direct load, so saved games and bookmarks still open in every newtab shell.
+  function navigateFromNewtab(target) {
+    try { if (root.parent && root.parent !== root && typeof root.parent.nav === 'function') { root.parent.nav(target); return true; } } catch (_) { /* cross-origin parent */ }
+    try { if (root.parent && root.parent !== root && typeof root.parent.rSearch === 'function') { root.parent.rSearch(target); return true; } } catch (_) { /* cross-origin parent */ }
+    return false;
+  }
   function openPage(page) {
     const w = host(); if (w !== root) return w.GraipWorkspace.openPage(page);
+    // Only a newtab (no shell navigation of its own) takes this path. The main shell keeps navTo().
+    if (!root.navTo && !root.toggleGames && !root.toggleApps && typeof root.localStorage !== 'undefined') {
+      const target = '/pages/' + String(page).replace(/^\/?pages\//, '').replace(/\.html$/, '') + '.html';
+      if (navigateFromNewtab(target)) return;
+      if (root.location && root.parent === root) root.location.href = target;
+      return;
+    }
     if (typeof root.hideBrowser === 'function') root.hideBrowser();
     $$('.settings-shown').forEach(n => { const toggle = { 'settings-container':'toggleSettings','games-wrapper':'toggleGames','apps-wrapper':'toggleApps' }; Object.keys(toggle).forEach(k => { if(n.classList.contains(k) && root[toggle[k]]) root[toggle[k]](); }); });
     if (page === 'games' && root.toggleGames) root.toggleGames();
     else if (page === 'apps' && root.toggleApps) root.toggleApps();
     else if (root.navTo) root.navTo(page);
   }
-  function browse(url) { const w=host(); if (typeof w.rSearch === 'function') w.rSearch(url); }
+  // Plain text becomes a search URL first, the same way the newtab search form does, so a typed
+  // query is never used as a page address.
+  function resolveQuery(text) {
+    const value = String(text || '').trim();
+    if (!value) return '';
+    if (/^https?:\/\//i.test(value)) return value;
+    if (!value.includes('.') || value.includes(' ')) {
+      const core = root.GraipWorkspaceCore;
+      const engine = (() => { try { return root.localStorage.getItem('graip_searchEngine') || 'Google'; } catch (_) { return 'Google'; } })();
+      const custom = core ? core.parse((() => { try { return root.localStorage.getItem('graip_workspace'); } catch (_) { return null; } })()).searchTemplate : undefined;
+      return core ? core.search(value, engine, custom) : 'https://www.google.com/search?q=' + encodeURIComponent(value);
+    }
+    return 'https://' + value;
+  }
+  function browse(url) {
+    const w=host();
+    if (typeof w.rSearch === 'function') { w.rSearch(url); return; }
+    const target = resolveQuery(url);
+    if (!target) return;
+    if (navigateFromNewtab(target)) return;
+    if (root.location) root.location.href = target;
+  }
   function bookmarks() {
     const w=host(); if(w !== root) return w.GraipWorkspace.bookmarks();
     const box=dialog('Bookmarks');
@@ -276,7 +312,7 @@
     else{nav.querySelectorAll('a > i').forEach(i=>i.animate([{opacity:.6,transform:'translateX(-4px)'},{opacity:1,transform:'none'}],{duration:160,easing:'cubic-bezier(0.2,0,0,1)'}));}
   }
   function setupSidebar(){const nav=$('body > nav');if(!nav)return;navEntries=[...nav.querySelectorAll('li')].filter(n=>n.querySelector('a'));navEntries.forEach(li=>{const a=li.querySelector('a');const label=a.getAttribute('aria-label')||a.title||a.dataset.page||'';a.title=label;a.setAttribute('aria-label',label);a.append(el('span',label,{class:'ws-nav-label'}));});nav.querySelectorAll('.divider').forEach(n=>n.remove());const b=button('«',()=>{const was=prefs.collapsed;save('collapsed',!prefs.collapsed);applySidebar();animateSidebar(was);});b.id='ws-collapse';b.title='Toggle sidebar';b.setAttribute('aria-label','Toggle sidebar');nav.prepend(b);applySidebar();}
-  function renderOrder(){const list=$('#ws-order');if(!list)return;list.replaceChildren(el('h3','Sidebar order'));const order=[...prefs.order.filter(i=>i<navEntries.length),...navEntries.map((_,i)=>i).filter(i=>!prefs.order.includes(i))];order.filter(id=>navEntries[id]).forEach((id,i)=>{const row=el('div',null,{class:'ws-row'});row.append(el('span',navEntries[id].textContent));[-1,1].forEach(delta=>{const b=button(delta<0?'Move up':'Move down',()=>{const next=[...order];[next[i],next[i+delta]]=[next[i+delta],next[i]];if(update('order',next)){L('order change',{i});applySidebar();renderOrder();}},row);b.setAttribute('aria-label',(delta<0?'Move up ':'Move down ')+navEntries[id].textContent);b.disabled=i+delta<0||i+delta>=order.length;});list.append(row);});const reset=button('Reset order',()=>{if(update('order',()=>[])){L('order change',{reset:true});applySidebar();renderOrder();}},list);reset.disabled=!prefs.order.length;list.append(el('p','Move controls are disabled at the ends. Reset is available after changing the order.'));}
+  function renderOrder(){const list=$('#ws-order');if(!list)return;list.replaceChildren(el('h3','Sidebar order'));const order=[...prefs.order.filter(i=>i<navEntries.length),...navEntries.map((_,i)=>i).filter(i=>!prefs.order.includes(i))];order.filter(id=>navEntries[id]).forEach((id,i)=>{const row=el('div',null,{class:'ws-row'});row.append(el('span',navEntries[id].textContent));[-1,1].forEach(delta=>{const b=button(delta<0?'Move up':'Move down',()=>{const next=[...order];[next[i],next[i+delta]]=[next[i+delta],next[i]];if(update('order',()=>next)){L('order change',{i});applySidebar();renderOrder();}},row);b.setAttribute('aria-label',(delta<0?'Move up ':'Move down ')+navEntries[id].textContent);b.disabled=i+delta<0||i+delta>=order.length;});list.append(row);});const reset=button('Reset order',()=>{if(update('order',()=>[])){L('order change',{reset:true});applySidebar();renderOrder();}},list);reset.disabled=!prefs.order.length;list.append(el('p','Move controls are disabled at the ends. Reset is available after changing the order.'));}
   function rememberGame(g){
     if (/^\/pages\/[a-z-]+\.html$/.test(g.url || '')) return;
     const url='/pages/play.html?launch='+encodeURIComponent(g.url)+'&graipOverlay=1';
@@ -290,7 +326,7 @@
     if (/^\/pages\/[a-z-]+\.html$/.test(g.url || '')) { openPage(g.url.replace(/^\/pages\//, '').replace(/\.html$/, '')); return; }
     openPage('play.html?launch='+encodeURIComponent(g.url)+'&graipOverlay=1');
   }
-  function renderGames(){const row=$('#ws-games');if(!row)return;const standalone=host()===root;const recent=prefs.recents.slice(0,4);const suggested=((host().graipGames||[]).length?host().graipGames:(root.graipGames||[])).filter(g=>g&&g.name&&g.url).map(g=>({g,n:Math.random()})).sort((a,b)=>a.n-b.n).slice(0,4).map(x=>x.g);const useRecent=recent.length>0;const games=useRecent?recent:suggested;row.replaceChildren();if(useRecent&&games.length){row.append(el('h3','Keep playing'));games.forEach(g=>{ const direct=/^\/pages\/[a-z-]+\.html$/.test(g.url||''); button(g.name,()=>useRecent&&!direct?openPage(g.url.replace('/pages/','')):play(g),row); });}if(!standalone)button('All games',()=>openPage('games'),row);}
+  function renderGames(){const row=$('#ws-games');if(!row)return;const standalone=host()===root;const recent=prefs.recents.slice(0,4);const suggested=((host().graipGames||[]).length?host().graipGames:(root.graipGames||[])).filter(g=>g&&g.name&&g.url).map(g=>({g,n:Math.random()})).sort((a,b)=>a.n-b.n).slice(0,4).map(x=>x.g);const useRecent=recent.length>0;const games=useRecent?recent:suggested;row.replaceChildren();if(games.length){row.append(el('h3','Keep playing'));games.forEach(g=>{ const direct=/^\/pages\/[a-z-]+\.html$/.test(g.url||''); button(g.name,()=>useRecent&&!direct?openPage(g.url.replace('/pages/','')):play(g),row); });}if(!standalone)button('All games',()=>openPage('games'),row);}
   function renderHome(){const home=$('#homeContent');if(!home)return;
     // Keep the original hero centered in its own viewport-height flow region.
     // Workspace widgets follow it rather than changing the hero's anchor.
@@ -307,7 +343,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
       if(key==='calendar'){widget.append(calendarTile());}
       if(key==='notes'){const note=el('textarea',prefs.note,{'aria-label':'Notes','maxlength':'8000',placeholder:'A little space to think…','data-log-private':'true'});let noteTimer=null;
       note.oninput=()=>{clearTimeout(noteTimer);noteTimer=setTimeout(()=>{L('note edited');},2000);save('note',note.value);};widget.append(note);}
-      if(key==='todo'){const form=el('form',null,{'data-log-private':'true'});const add=input('text','');add.placeholder='Add a task';add.setAttribute('aria-label','New task');form.append(add);const b=el('button',null,{type:'submit','aria-label':'Add task','data-log-label':'add task',class:'ws-add-plus'});b.append(el('i',null,{class:'fas fa-plus','aria-hidden':'true'}));form.append(b);form.onsubmit=e=>{e.preventDefault();if(add.value.trim()&&update('todos',l=>[...l,{text:add.value.trim(),done:false}])){L('task add');renderHome();}};widget.append(form);prefs.todos.forEach((t)=>{const text=t.text,done=t.done;const row=el('div',null,{class:'ws-row'}),check=input('checkbox','');check.checked=done;const span=el('span',text);span.id='ws-todo-'+Math.random().toString(36).slice(2,8);check.setAttribute('aria-labelledby',span.id);check.onchange=()=>{L('task toggle');update('todos',l=>l.map(v=>(v.text===text&&v.done===done)?{...v,done:check.checked}:v));};row.append(check,span);const del=button('Delete',()=>{L('task delete');update('todos',l=>l.filter(v=>!(v.text===text&&v.done===done)));renderHome();},row);del.setAttribute('data-log-label','delete task');widget.append(row);});}widgets.append(widget);
+      if(key==='todo'){const form=el('form',null,{'data-log-private':'true'});const add=input('text','');add.placeholder='Add a task';add.setAttribute('aria-label','New task');form.append(add);const b=el('button',null,{type:'submit','aria-label':'Add task','data-log-label':'add task',class:'ws-add-plus'});b.append(el('i',null,{class:'fas fa-plus','aria-hidden':'true'}));form.append(b);form.onsubmit=e=>{e.preventDefault();if(add.value.trim()&&update('todos',l=>[...l,{text:add.value.trim(),done:false}])){L('task add');renderHome();}};widget.append(form);prefs.todos.forEach((t,rowIndex)=>{const text=t.text;const occurrence=prefs.todos.slice(0,rowIndex).filter(v=>v.text===text).length;const row=el('div',null,{class:'ws-row'}),check=input('checkbox','');check.checked=!!t.done;const span=el('span',text);span.id='ws-todo-'+Math.random().toString(36).slice(2,8);check.setAttribute('aria-labelledby',span.id);check.onchange=()=>{L('task toggle');update('todos',l=>{let seen=0;return l.map(v=>{if(v.text!==text)return v;const hit=seen===occurrence;seen++;return hit?{...v,done:check.checked}:v;});});};row.append(check,span);const del=button('Delete',()=>{L('task delete');update('todos',l=>{let seen=0;return l.filter(v=>{if(v.text!==text)return true;const hit=seen===occurrence;seen++;return !hit;});});renderHome();},row);del.setAttribute('data-log-label','delete task');widget.append(row);});}widgets.append(widget);
     });const games=el('div',null,{id:'ws-games'});area.append(games);renderGames();tick();mountTiles(area,shortcuts,games);alignTilesBar();if(root.GraipLiquid)root.GraipLiquid.refresh();}
   // O1-31: the Edit bar ends where the widget row ends, so it sits on the grid's right edge.
   function alignTilesBar(){

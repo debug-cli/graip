@@ -240,6 +240,7 @@
             </button>
         </div>
         <div class="overlay-widget-toolbar" role="toolbar" aria-label="Game overlay widgets">
+            <button type="button" class="overlay-widget-toggle" id="overlay-hide" aria-label="Hide the game overlay" title="Hide overlay"><i class="ri-eye-off-line" aria-hidden="true"></i></button>
             <button type="button" class="overlay-widget-toggle is-on" data-widget-target="record-widget" aria-pressed="true" aria-label="Show or hide recording controls" title="Recording controls"><i class="ri-record-circle-line"></i></button>
             <button type="button" class="overlay-widget-toggle" data-widget-target="graip-info" aria-pressed="false" aria-label="Show or hide session information" title="Session information"><i class="ri-information-line"></i></button>
             <button type="button" class="overlay-widget-toggle is-on" data-widget-target="game-controls" aria-pressed="true" aria-label="Show or hide game controls" title="Game controls"><i class="ri-gamepad-line"></i></button>
@@ -406,6 +407,11 @@
                 overlay.setAttribute("aria-hidden", String(!visible))
             }
             const toggleOverlay = () => setOverlayVisible(!overlay.classList.contains("active"))
+            // Touch users have no Alt+G or Escape, so the overlay gets its own visible hide control.
+            document.getElementById("overlay-hide").addEventListener("click", () => {
+                setOverlayVisible(false)
+                window.GraipLog && window.GraipLog.action("game-overlay", "overlay hidden")
+            })
             window.addEventListener("message", ev => {
                 if (ev.data && ev.data.type === "alt-g") toggleOverlay()
             })

@@ -25,7 +25,10 @@
   const FORMAT = "graip-settings";
   const VERSION = 1;
   /** Enough for a full config with room to spare; anything bigger is not ours. */
-  const MAX_BYTES = 64 * 1024;
+  // One limit for export and import. Chats can hold up to 200 chats of 500 messages, so the
+  // chat list gets the bulk of this; the envelope and the other categories fit in the rest.
+  const MAX_BYTES = 2 * 1024 * 1024;
+  const CHAT_LIST_MAX = 1500000;
 
   /**
    * Runtime state that lives in localStorage next to the settings but must not
@@ -232,8 +235,9 @@
     if (entry.type === "chats") {
       const model = global.GraipAssistantChats ? global.GraipAssistantChats.validate(raw) : null;
       if (!model) return { ok: false, reason: "expected a saved chat list" };
+      // The import check on the whole file is MAX_BYTES; this keeps the chat list inside it.
       const encoded = JSON.stringify(model);
-      return encoded.length <= 1500000 ? { ok: true, value: encoded } : { ok: false, reason: "chat list is too large" };
+      return encoded.length <= CHAT_LIST_MAX ? { ok: true, value: encoded } : { ok: false, reason: "chat list is too large to back up in one file" };
     }
 
     if (entry.type === "jsonArray") {
