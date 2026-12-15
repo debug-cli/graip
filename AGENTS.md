@@ -552,7 +552,7 @@ picker and shows `chosen → fallback` while a failover is live.
 | `settings.js` | 216 | Legacy: `setTabTitle/setTabIcon/applyTheme/settingsNav/setWispStatus/setWispServer/setCustomWispServer/testWispServer/cloakMe`. Loaded by 96 store pages, so **every lookup is optional** (`tests/page-bootstrap.test.js` enforces it) |
 | `colors.js` | 12 | Applies `graip_theme` to `#css-theme-link` before paint; must tolerate a missing link (`404.html` regressed this once) |
 | `t.js` | 146 | `showToast(type, message, icon)`; creates `.toast-container` if absent, pauses timers on hover, stacks toasts |
-| `cursor.js` | 115 | ZXS cursor; `cursor()` starts it, disabling removes `#cursor-style-zxs`/`#cursor-thank-you-zxs` and all listeners |
+| `cursor.js` | 115 | Assistant orb (`#cursor-thank-you-zxs`); `cursor()` starts it on the phone tier (≤640px) only. It rests visible at the centre, follows touch and mouse, and does not fade. Reduced Motion or `graip_customCursor` = `no` keeps it off. Disabling removes `#cursor-style-zxs`/`#cursor-thank-you-zxs` and all listeners |
 | `assets/splashes/splash.js` | — | Fetches a UTF-8 line-based phrase list, picks one at random, and safely renders optional Markdown links |
 | `assets/splashes/splashes.txt` | 80 lines | Editable splash phrases, one per line; this is the copy source of truth |
 | `vm.js` | 118 | Legacy Hyperbeam launcher with `graip_vm_cooldown` (20 min); every lookup optional, no-ops on today's pages |
@@ -599,7 +599,7 @@ Never write a `cherri_*` key.
 | `graip_theme` | `midnight`, `void`, `ocean`, `forest`, `ember`, `dunes`, `lavendar`, `coral`, `golden`, `lime`, `magenta`, `neon`, `royal blue`, `sea`, `violet`, `mint`, `default` | `dropdown.js`, `settings.js` | `colors.js`, `settings.js`, `dropdown.js`, `index.html` | ✅ |
 | `graip_reduceMotion` | `yes`/`no` | `index.html` (`updateReducedMotion`) | `index.html`, `styles/index.css`, `assets/js/cursor.js` | ✅ |
 | `graip_particlesOn` | `yes`/`no` | `index.html` (`updatePJS`) | `index.html` | ✅ |
-| `graip_customCursor` | `yes`/`no` | `index.html` (`updateCur`) | `cursor.js`, `index.html` | ✅ |
+| `graip_customCursor` | `yes`/`no` | `index.html` (`updateCur`); also forced to `no` by Reduced Motion (`updateReducedMotion` and the boot script, which never restores it) | `cursor.js`, `index.html` | ✅ |
 | `graip_useOverlay` | `yes`/`no` | `index.html` | `index.html` | ✅ |
 | `graip_confirmLeave` | `yes`/`no` | `index.html` | both `beforeunload` handlers | ✅ |
 | `graip_backend` | `scramjet`/`ultraviolet` (lowercase) | `dropdown.js` | `browserfunctions.js` | ✅ |
@@ -649,7 +649,7 @@ Never write a `cherri_*` key.
 
 | Cache | Contents | Invalidation |
 | --- | --- | --- |
-| `graip-shell-v18` | same-origin shell assets (`SHELL_ASSETS`) | Bump `SHELL_CACHE`; `activate` deletes every `graip-shell-*` that does not match |
+| `graip-shell-v19` | same-origin shell assets (`SHELL_ASSETS`) | Bump `SHELL_CACHE`; `activate` deletes every `graip-shell-*` that does not match |
 
 Proxy responses and cross-origin requests are never cached. Range requests bypass the cache entirely.
 
@@ -687,7 +687,7 @@ shell. `importScripts("/assets/js/proxy-errors.js", "/homework/chemistry.sw.js")
 
 | Event | Behaviour |
 | --- | --- |
-| `install` | `skipWaiting()` immediately, then opens `graip-shell-v18` and `cache.add`s every `SHELL_ASSETS` entry individually (one failure must not fail the install) |
+| `install` | `skipWaiting()` immediately, then opens `graip-shell-v19` and `cache.add`s every `SHELL_ASSETS` entry individually (one failure must not fail the install) |
 | `activate` | Deletes stale `graip-shell-*` caches, then `clients.claim()` |
 
 Before this fork, the worker never called `skipWaiting()`, so a fix to this file (or to the blocklist)
@@ -1394,7 +1394,7 @@ Kept for context; the authoritative list is `README.md` → FORK NOTICE.
   user left, instead of falling through to `/start.html` via `history.back()`.
 - Current release stamp `v3 'roots'`: `<graipattr version="s3.0.0">` in `index.html` drives
   the update toast; the Settings footer/Updates panel and `GraipLog.snapshot().appVersion` show
-  `v3 'roots'`; the shell cache is `graip-shell-v18`. The previous v2.1.0 "juice" release was
+  `v3 'roots'`; the shell cache is `graip-shell-v19`. The previous v2.1.0 "juice" release was
   introduced on 2026-11-01.
 - Exportable debug log (verbose on by default) and Debug/Backup settings panels.
 - Tab sessions restored after reload; omnibox shortcuts and bangs.

@@ -3,6 +3,7 @@ const useCursor = localStorage.getItem("graip_customCursor") ?? "yes";
 let animationId = null;
 let mouseMoveHandler = null;
 let messageHandler = null;
+let touchHandler = null;
 
 // R8-03: the orb is a phone-tier element. It follows the phone width used by mobile.css (640px).
 function phoneTier() {
@@ -47,21 +48,21 @@ function cursor() {
   cursor.style.pointerEvents = "none";
   raiseOrb();
 
-  // CR-12: an adopted orb that starts at opacity 0 is hidden until the first move shows it.
-  const adoptedHidden = !!existing && !!window.getComputedStyle && Number(window.getComputedStyle(existing).opacity) === 0;
-  let cursorVisible = !adoptedHidden;
-  let lastMove = Date.now();
-  let mouseX = 0;
-  let mouseY = 0;
-  let displayX = 0;
-  let displayY = 0;
+  // R8-03 (update): on a phone the orb is visible at rest from the start. A phone has no mouse, so the
+  // old "show on first mousemove, hide after 500 ms idle" rule left the orb hidden for touch users.
+  // It rests at the centre, follows touch and mouse, and does not fade. Reduced Motion and the
+  // custom-cursor setting still switch it off before this runs.
+  let cursorVisible = true;
+  let mouseX = (window.innerWidth || 360) / 2;
+  let mouseY = (window.innerHeight || 640) / 2;
+  let displayX = mouseX;
+  let displayY = mouseY;
+  cursor.style.opacity = "1";
 
   function animate() {
     displayX += (mouseX - displayX) * 0.25;
     displayY += (mouseY - displayY) * 0.25;
     cursor.style.transform = `translate(${displayX - 8}px, ${displayY - 8}px)`;
-    // Hide after 500 ms idle inside the same frame loop (no setInterval).
-    if (cursorVisible && Date.now() - lastMove > 500) hideCursor();
     animationId = requestAnimationFrame(animate);
   }
   animate();
@@ -69,12 +70,19 @@ function cursor() {
   function updateCursor(x, y) {
     mouseX = x;
     mouseY = y;
-    lastMove = Date.now();
     if (!cursorVisible) showCursor();
   }
 
   mouseMoveHandler = (e) => updateCursor(e.clientX, e.clientY);
   window.addEventListener("mousemove", mouseMoveHandler);
+
+  // Touch: the orb follows the finger (passive, so scrolling is not blocked).
+  touchHandler = (e) => {
+    const t = e.touches && e.touches[0];
+    if (t) updateCursor(t.clientX, t.clientY);
+  };
+  window.addEventListener("touchstart", touchHandler, { passive: true });
+  window.addEventListener("touchmove", touchHandler, { passive: true });
 
   messageHandler = (e) => {
     const data = e.data;
@@ -146,6 +154,11 @@ function removeCursor() {
   if (mouseMoveHandler) {
     window.removeEventListener("mousemove", mouseMoveHandler);
     mouseMoveHandler = null;
+  }
+  if (touchHandler) {
+    window.removeEventListener("touchstart", touchHandler);
+    window.removeEventListener("touchmove", touchHandler);
+    touchHandler = null;
   }
   if (messageHandler) {
     window.removeEventListener("message", messageHandler);
