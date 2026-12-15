@@ -391,10 +391,9 @@ Storage owned: `decoy`, `graip_cloakProfile`, `graip_cloakTitle`, `graip_cloakIc
 
 Endpoint catalogue, protocol probe, failover, transport configuration, error classification.
 
-- `PRESETS`: **100+** selectable endpoint candidates, verified-live servers first (six answered the
-  strict handshake on 2026-12-14, Mercury first and the default), then 71 more that answered that check,
-  then 29 that did not answer from the test host, kept last. Examples: `Mercury wss://wisp.mercurywork.shop/`,
-  `Anura 1 wss://anura.pro/`, `Phantom wss://phantom.lol/wisp/`, RHW, Radius. Plus `localPreset()`, which
+- `PRESETS`: **105** selectable endpoint candidates. The first 76 answered the strict Wisp v1 handshake on
+  2026-12-14 (Mercury first and the default), then 29 that did not answer from the test host sit last. Examples:
+  `Mercury wss://wisp.mercurywork.shop/`, `Anura 1 wss://anura.pro/`, `Phantom wss://phantom.lol/wisp/`, Radius. Plus `localPreset()`, which
   offers `${ws(s)}://${location.host}/wisp/` when a deployment runs its own server.
 - `normalizeWispUrl(raw)`: adds the scheme if missing, forces a trailing `/`, rejects anything that is
   not `ws(s)://host/path/`. A URL without the trailing slash is not Wisp.
@@ -647,7 +646,7 @@ Never write a `cherri_*` key.
 
 | Cache | Contents | Invalidation |
 | --- | --- | --- |
-| `graip-shell-v15` | same-origin shell assets (`SHELL_ASSETS`) | Bump `SHELL_CACHE`; `activate` deletes every `graip-shell-*` that does not match |
+| `graip-shell-v16` | same-origin shell assets (`SHELL_ASSETS`) | Bump `SHELL_CACHE`; `activate` deletes every `graip-shell-*` that does not match |
 
 Proxy responses and cross-origin requests are never cached. Range requests bypass the cache entirely.
 
@@ -685,7 +684,7 @@ shell. `importScripts("/assets/js/proxy-errors.js", "/homework/chemistry.sw.js")
 
 | Event | Behaviour |
 | --- | --- |
-| `install` | `skipWaiting()` immediately, then opens `graip-shell-v15` and `cache.add`s every `SHELL_ASSETS` entry individually (one failure must not fail the install) |
+| `install` | `skipWaiting()` immediately, then opens `graip-shell-v16` and `cache.add`s every `SHELL_ASSETS` entry individually (one failure must not fail the install) |
 | `activate` | Deletes stale `graip-shell-*` caches, then `clients.claim()` |
 
 Before this fork, the worker never called `skipWaiting()`, so a fix to this file (or to the blocklist)
@@ -1392,7 +1391,7 @@ Kept for context; the authoritative list is `README.md` → FORK NOTICE.
   user left, instead of falling through to `/start.html` via `history.back()`.
 - Current release stamp `v3 'roots'`: `<graipattr version="s3.0.0">` in `index.html` drives
   the update toast; the Settings footer/Updates panel and `GraipLog.snapshot().appVersion` show
-  `v3 'roots'`; the shell cache is `graip-shell-v15`. The previous v2.1.0 "juice" release was
+  `v3 'roots'`; the shell cache is `graip-shell-v16`. The previous v2.1.0 "juice" release was
   introduced on 2026-11-01.
 - Exportable debug log (verbose on by default) and Debug/Backup settings panels.
 - Tab sessions restored after reload; omnibox shortcuts and bangs.

@@ -1208,6 +1208,7 @@ function hideBrowser() {
     frame.style.pointerEvents = "none";
   });
   b.style.pointerEvents = "none";
+  if (typeof window !== "undefined" && window.GraipLiquid) window.GraipLiquid.refresh();
 }
 
 async function launchEruda() {

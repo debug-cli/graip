@@ -136,3 +136,22 @@
     background-color: var(--bg-3);
     color: var(--text);
 }
+/* R7-06: the Wisp picker has 100+ entries and long host names. The list is capped
+   to the viewport and long names end in an ellipsis instead of spilling out. */
+.wisp-options {
+    max-height: min(400px, 55dvh);
+}
+.wisp-options.wisp-show {
+    max-height: min(400px, 55dvh);
+}
+.wisp-options div {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.wisp-selected {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

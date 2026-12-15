@@ -169,7 +169,7 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 /* O1-20: the settings search placeholder is smaller than the field text. */
 .settings-sidebar input[type=search]::placeholder,.ws-settings input[type=search]::placeholder{font-size:12px}
 /* O1-32: on phones the settings search is a full-width row under the section bar, not a squeezed box. */
-@media (max-width:699px){.settings-sidebar{flex-wrap:wrap}.settings-sidebar input[type=search]{flex:0 0 100%;width:100%;min-width:0;order:99;box-sizing:border-box}}
+@media (max-width:699px){.settings-sidebar{flex-wrap:wrap}.settings-sidebar input[type=search]{flex:0 0 100%;width:100%;min-width:0;order:99;box-sizing:border-box;margin:0}}
 /* O1-39: icon-only controls (games drawer) have no pill background; text tabs keep theirs. */
 .games-drawer-controls button:has(> i:only-child){border-radius:10px;background:transparent;border-color:transparent}
 .games-drawer-controls button:has(> i:only-child):hover,.games-drawer-controls button:has(> i:only-child)[aria-selected="true"]{background:color-mix(in srgb,var(--bg-3) 60%,transparent);border-color:var(--border-3)}
@@ -253,6 +253,17 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
   #ws-home .ws-widget[data-tile=clock], #ws-home .ws-widget[data-tile=todo], #ws-home .ws-widget[data-tile=notes] { height:150px !important; }
   #ws-games { padding-top:10px; }
   .toast-container { top:16px !important; bottom:auto !important; }
+  .toast-container .toast { top:0; bottom:auto; }
+}
+
+/* R7-09: short landscape windows (about 952x427). The sidebar and the hero shrink
+   so the search and the tile row stay in view without a long scroll. */
+@media (min-width:900px) and (max-height:500px) {
+  body > nav.ws-sidebar a { height:34px; }
+  body > nav.ws-sidebar ul li { height:34px; margin:2px 3px; }
+  #homeContent:has(#ws-home) .searchathome { height:48px; }
+  #ws-home { margin:8px auto; }
+  #ws-home .ws-widget[data-tile=clock], #ws-home .ws-widget[data-tile=todo], #ws-home .ws-widget[data-tile=notes] { height:120px !important; min-height:0; }
 }
 
 /* O1-09: timer and month calendar tiles. Same token colors as the calculator. */

@@ -379,8 +379,9 @@
 
   /**
    * Probe every known Wisp endpoint and report latency + failure reason. This is
-   * the "is my route the problem?" button: it writes one log entry per endpoint,
-   * so the exported log contains the whole picture.
+   * the "is my route the problem?" button. It writes one log entry per route, so
+   * each entry stays small and the exported log shows the whole picture. Routes
+   * are checked six at a time, and the button shows progress as "n/total".
    *
    * @param {HTMLElement} [button]
    */
@@ -392,38 +393,52 @@
     const local = wisp.localPreset ? wisp.localPreset() : null;
     if (local) presets.unshift(local);
 
-    if (button) {
-      button.disabled = true;
-      button.textContent = "Testing…";
+    const total = presets.length;
+    const setLabel = (text) => { if (button) button.textContent = text; };
+
+    if (button) button.disabled = true;
+    setLabel(`Testing 0/${total}…`);
+
+    log("info", `probing ${total} Wisp routes`);
+
+    const CONCURRENCY = 6;
+    const results = new Array(total);
+    let next = 0;
+    let done = 0;
+
+    async function worker() {
+      while (next < total) {
+        const index = next;
+        next += 1;
+        const preset = presets[index];
+        const result = await wisp.probeWispServer(preset.url, { timeoutMs: 4000 });
+        results[index] = result;
+        done += 1;
+        setLabel(`Testing ${done}/${total}…`);
+        log(result.ok ? "info" : "warn",
+          `Wisp route ${done}/${total} ${result.ok ? "answered" : "failed"}`,
+          {
+            route: preset.id,
+            ok: !!result.ok,
+            ms: result.ms,
+            reason: result.ok ? undefined : String(result.reason || "unknown"),
+          });
+      }
     }
 
-    log("info", `probing ${presets.length} Wisp routes`);
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, total) }, worker));
 
-    const results = [];
-    // A little concurrency: fast enough to be useful, gentle enough not to look
-    // like an attack from the user's network.
-    for (let i = 0; i < presets.length; i += 3) {
-      const batch = presets.slice(i, i + 3);
-      const settled = await Promise.all(
-        batch.map((preset) => wisp.probeWispServer(preset.url, { timeoutMs: 4000 }))
-      );
-      results.push(...settled);
-    }
+    const working = results.filter((result) => result && result.ok).length;
 
-    const working = results.filter((result) => result.ok);
-    const summary = results
-      .map((result) => `${result.ok ? "ok" : "fail"} ${result.url} ${result.ms}ms${result.ok ? "" : " (" + result.reason + ")"}`)
-      .join(" | ");
-
-    log(working.length ? "info" : "error",
-      `${working.length}/${results.length} Wisp routes answered`,
-      { summary });
+    log(working ? "info" : "error",
+      `${working}/${total} Wisp routes answered`,
+      { answered: working, total });
 
     if (typeof showToast === "function") {
       showToast(
-        working.length ? "success" : "error",
-        `${working.length}/${results.length} Wisp routes answered — see the log.`,
-        working.length ? "fas fa-check-circle" : "fas fa-triangle-exclamation"
+        working ? "success" : "error",
+        `${working}/${total} Wisp routes answered — see the log.`,
+        working ? "fas fa-check-circle" : "fas fa-triangle-exclamation"
       );
     }
 

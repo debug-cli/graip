@@ -26,14 +26,14 @@
   /**
    * Fallback pool, tried in order when the configured server does not answer.
    *
-   * Order matters: this is the order servers get probed in. Servers verified live
+   * Order matters: this is the order servers get probed in. Servers that answered
    * with a Wisp v1 handshake (2026-12-14) come first, then the other candidates
    * that answered that check, then the candidates that did not answer from the
    * test host (kept last, since they may be blocked on some networks). Every entry
    * is a *candidate*: a server is only used after it answered a real Wisp handshake.
    */
   const PRESETS = [
-    // Verified live 2026-12-14 (Wisp v1 handshake). Mercury is the default.
+    // Answered the Wisp v1 handshake on 2026-12-14. Mercury is the default.
     { id: "Mercury", name: "Mercury (public demo)", url: "wss://wisp.mercurywork.shop/" },
     { id: "Definitely Science 1", name: "Definitely Science 1", url: "wss://definitelyscience.com/wisp/" },
     { id: "Definitely Science 4", name: "Definitely Science 4", url: "wss://lichology.com/wisp/" },
@@ -41,7 +41,7 @@
     { id: "Terbium 1", name: "Terbium 1", url: "wss://wisp.terbiumon.top/wisp/" },
     { id: "WebMC", name: "WebMC", url: "wss://wisp.webmc.fun/" },
 
-    // Verified live 2026-12-14 (Wisp v1 handshake).
+    // Answered the Wisp v1 handshake on 2026-12-14.
     { id: "55gms.com", name: "55gms.com", url: "wss://55gms.com/wisp/" },
     { id: "8080.testserver.vanilliaruntime.portal-network.com", name: "8080.testserver.vanilliaruntime.portal-network.com", url: "wss://8080.testserver.vanilliaruntime.portal-network.com/wisp/" },
     { id: "admin.proxy.hydrovolter.com", name: "admin.proxy.hydrovolter.com", url: "wss://admin.proxy.hydrovolter.com/scramjet/wisp/" },
@@ -170,8 +170,8 @@
   };
 
   /**
-   * The endpoint used when the user has never chosen one: the first verified
-   * live public Wisp server in PRESETS.
+   * The endpoint used when the user has never chosen one: the first entry in
+   * PRESETS, which is the default public server.
    */
   const DEFAULT_URL = PRESETS[0].url;
 
@@ -271,8 +271,18 @@
     return PRESETS.find((preset) => preset.url === url) || null;
   }
 
+  // Saved selections from earlier builds carry the old id strings. Each one maps to
+  // the preset that now has the same endpoint, so the choice survives the rename.
+  const LEGACY_IDS = {
+    "Wisp Network": "play.wispnetwork.org",
+    "Crllect Proxy": "proxy.crllect.dev",
+    "Crllect Backend": "backend.crllect.dev",
+    "Val Town": "pycoder42--5d21a10c4c0811f1a553ee650bb23af1.web.val.run",
+  };
+
   function presetForId(id) {
-    return PRESETS.find((preset) => preset.id === id) || null;
+    const key = Object.prototype.hasOwnProperty.call(LEGACY_IDS, id) ? LEGACY_IDS[id] : id;
+    return PRESETS.find((preset) => preset.id === key) || null;
   }
 
   /**

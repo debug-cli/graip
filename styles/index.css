@@ -191,6 +191,8 @@ nav ul li.disabled {
 
 #homesearch {
     background: transparent;
+    border: 0;
+    box-sizing: border-box;
     height: 50px;
     padding: 10px 20px;
     width: 355px;

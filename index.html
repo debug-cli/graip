@@ -191,9 +191,6 @@
         <span class="online-users"><b id="user-count">0</b> users currently online</span>
     </div>
 
-    <div class="toast-container fixed right-4 top-4 w-1/4">
-    </div>
-
     <div class="toast-container"></div>
 
     <iframe id="contentFrame"></iframe>
@@ -1181,6 +1178,8 @@
                 // hero to the left edge after a Home click.
                 homeContent.style.display = "";
                 document.querySelector("#gohomeblock").style.display = "none"
+                // R7-07: the glass surfaces are visible again on Home, so re-attach them.
+                if (window.GraipLiquid) window.GraipLiquid.refresh()
             } else if (l === "vms") {
                 document.querySelector("nav").style.opacity = 0
                 setTimeout(() => {
@@ -1621,6 +1620,8 @@
                 frame.style.opacity = 1
                 frame.style.pointerEvents = "all"
             })
+            // R7-07: the omnibox and tab strip are visible now, so the glass attaches to them.
+            if (window.GraipLiquid) window.GraipLiquid.refresh()
 
             console.log("rSearch")
             newTab()

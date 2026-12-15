@@ -6,7 +6,9 @@
 (function (global) {
   'use strict';
 
-  const TARGETS = ['.browser-controls', '#ws-pill', '.searchathome', '.graip-bubble'];
+  // The omnibox, the tab strip and the game bubble are the surfaces that show the glass.
+  // .browser-controls is a fixed 200 px transparent wrapper, so it is not a target.
+  const TARGETS = ['#searchbar', '.tabs .tab', '.tabs .newtab', '#ws-pill', '.searchathome', '.graip-bubble'];
   const MAX_TARGETS = 6;
   const BEZEL = 24;          // px band near each edge that bends the backdrop
   const MAP_MAX = 640;       // cap on the map resolution (CSS px)

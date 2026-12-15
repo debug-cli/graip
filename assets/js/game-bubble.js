@@ -292,6 +292,8 @@
     const onPhone = !!(phoneQuery && phoneQuery.matches);
     bubble.hidden = !onPhone || !doc.getElementById('gameframe');
     if (!bubble.hidden) reposition();
+    // R7-08: a bubble that just appeared gets the Liquid Glass filter (no-op when it is off).
+    if (!bubble.hidden && global.GraipLiquid) global.GraipLiquid.refresh();
   }
   global.addEventListener('resize', reposition);
   global.addEventListener('orientationchange', reposition);

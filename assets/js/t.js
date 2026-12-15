@@ -11,6 +11,14 @@ document.addEventListener("DOMContentLoaded", function () {
   const activeToasts = new Map();
   let hoverTimeout;
 
+  // The stack grows up from a bottom anchor and down from a top anchor, so the
+  // whole stack stays inside the viewport at short heights (O1-31 tier).
+  const stacksDown = () => {
+    const rect = toastContainer.getBoundingClientRect();
+    const view = window.innerHeight || 0;
+    return view > 0 && rect.top < view / 2;
+  };
+
   toastContainer.addEventListener("mouseenter", () => {
     clearTimeout(hoverTimeout);
     activeToasts.forEach((controller) => controller.pause());
@@ -29,26 +37,25 @@ document.addEventListener("DOMContentLoaded", function () {
       toastContainer.querySelectorAll(".toast:not(.is-hiding)")
     );
     const visibleStackedCount = 5;
+    const sign = stacksDown() ? 1 : -1;
 
     toasts.forEach((toast, index) => {
       toast.style.zIndex = toasts.length - index;
 
       if (isHovered) {
         const toastHeight = toast.offsetHeight + 10;
-        toast.style.transform = `translateY(-${
-          index * toastHeight
-        }px) scale(1)`;
+        toast.style.transform = `translateY(${sign * index * toastHeight}px) scale(1)`;
         toast.style.opacity = "1";
       } else {
         if (index < visibleStackedCount) {
           const scale = 1 - index * 0.05;
-          const translateY = index * -12;
+          const translateY = sign * index * 12;
           toast.style.transform = `translateY(${translateY}px) scale(${scale})`;
           toast.style.opacity = "1";
         } else {
           const lastVisibleIndex = visibleStackedCount - 1;
           const scale = 1 - lastVisibleIndex * 0.05;
-          const translateY = lastVisibleIndex * -12;
+          const translateY = sign * lastVisibleIndex * 12;
           toast.style.transform = `translateY(${translateY}px) scale(${scale})`;
           toast.style.opacity = "0";
         }
