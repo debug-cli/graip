@@ -113,7 +113,7 @@
     const preset=el('select',null,{id:'ws-liquid-preset','aria-label':'Liquid Glass preset'});
     Object.keys(names).forEach(k=>preset.append(el('option',names[k],{value:k})));
     field(g,'Performance preset',preset);
-    const rows=[['transparency','Transparency',0,100],['blur','Blur (px)',0,40],['refraction','Refraction strength',0,100]];
+    const rows=[['transparency','Transparency (lower adds tint)',0,100],['blur','Blur (px)',0,40],['refraction','Refraction strength',0,100]];
     const sliders={};
     rows.forEach(([k,label,min,max])=>{
       const r=input('range','');r.min=String(min);r.max=String(max);r.step='1';r.id='ws-liquid-'+k;r.setAttribute('aria-label',label);

@@ -70,9 +70,9 @@ function loadGlass(o) {
 
 test("R9-06: the three presets carry the documented values, and Low has no refraction", () => {
   const { pure } = loadGlass();
-  assert.deepEqual(plain(pure.PRESETS.low), { transparency: 30, blur: 4, refraction: 0 });
-  assert.deepEqual(plain(pure.PRESETS.balanced), { transparency: 50, blur: 16, refraction: 60 });
-  assert.deepEqual(plain(pure.PRESETS.high), { transparency: 70, blur: 28, refraction: 100 });
+  assert.deepEqual(plain(pure.PRESETS.low), { transparency: 90, blur: 4, refraction: 0 });
+  assert.deepEqual(plain(pure.PRESETS.balanced), { transparency: 85, blur: 16, refraction: 60 });
+  assert.deepEqual(plain(pure.PRESETS.high), { transparency: 80, blur: 28, refraction: 100 });
   assert.deepEqual(plain(pure.PRESET_NAMES), ["low", "balanced", "high", "custom"]);
   assert.equal(pure.PRESETS.low.refraction, 0, "Low (Chromebook) has no refraction");
 });
@@ -81,9 +81,9 @@ test("R9-06 storage: stored values are read, clamped and validated; missing valu
   const { pure } = loadGlass();
   const read = (seed) => (k) => (Object.prototype.hasOwnProperty.call(seed, k) ? seed[k] : null);
 
-  assert.deepEqual(plain(pure.tuningFrom(read({}))), { preset: "balanced", transparency: 50, blur: 16, refraction: 60 });
-  assert.deepEqual(plain(pure.tuningFrom(read({ graip_liquidPreset: "high" }))), { preset: "high", transparency: 70, blur: 28, refraction: 100 });
-  assert.deepEqual(plain(pure.tuningFrom(read({ graip_liquidPreset: "low", graip_liquidBlur: "12" }))), { preset: "low", transparency: 30, blur: 12, refraction: 0 });
+  assert.deepEqual(plain(pure.tuningFrom(read({}))), { preset: "balanced", transparency: 85, blur: 16, refraction: 60 });
+  assert.deepEqual(plain(pure.tuningFrom(read({ graip_liquidPreset: "high" }))), { preset: "high", transparency: 80, blur: 28, refraction: 100 });
+  assert.deepEqual(plain(pure.tuningFrom(read({ graip_liquidPreset: "low", graip_liquidBlur: "12" }))), { preset: "low", transparency: 90, blur: 12, refraction: 0 });
   assert.equal(pure.tuningFrom(read({ graip_liquidBlur: "999" })).blur, 40, "above the range is clamped");
   assert.equal(pure.tuningFrom(read({ graip_liquidBlur: "-3" })).blur, 0, "below the range is clamped to the minimum");
   assert.equal(pure.tuningFrom(read({ graip_liquidBlur: "4.5" })).blur, 16, "a fraction is rejected");
@@ -96,7 +96,7 @@ test("R9-06: a preset writes all three values, a slider writes one and marks Cus
   const page = loadGlass({ storage: { graip_workspace: JSON.stringify({ liquid: true }) } });
   assert.equal(page.api.setTuning("preset", "low"), true);
   assert.equal(page.store.get("graip_liquidPreset"), "low");
-  assert.equal(page.store.get("graip_liquidTransparency"), "30");
+  assert.equal(page.store.get("graip_liquidTransparency"), "90");
   assert.equal(page.store.get("graip_liquidBlur"), "4");
   assert.equal(page.store.get("graip_liquidRefraction"), "0");
 
@@ -130,7 +130,7 @@ test("R9-07: refraction is on in Balanced and High in Chromium, and off in Low, 
   const balanced = loadGlass({});
   assert.equal(balanced.root.classList.contains("ws-liquid-refract"), true);
   assert.equal(balanced.props["--lg-blur"], "16px");
-  assert.equal(balanced.props["--lg-tint"], "29%");
+  assert.equal(balanced.props["--lg-tint"], "11%", "the tint is low by default");
 
   const high = loadGlass({ storage: { graip_workspace: JSON.stringify({ liquid: true }), graip_liquidPreset: "high" } });
   assert.equal(high.root.classList.contains("ws-liquid-refract"), true);
@@ -212,4 +212,17 @@ test("the static Low rule drops the backdrop-filter and keeps the baked rim and 
   const rule = css.slice(lite, css.indexOf("}", css.indexOf("box-shadow", lite)) + 1);
   assert.ok(rule.includes("inset 0 1px 0"), "the lit top edge is baked in");
   assert.ok(rule.includes("inset 0 -10px"), "the inner shadow is baked in");
+});
+
+test("the tint is low in every preset and the default, and lowering Transparency adds tint", () => {
+  const pure = loadGlass({}).pure;
+  assert.equal(pure.tintPercent(pure.PRESETS.low.transparency), 9, "Low tint");
+  assert.equal(pure.tintPercent(pure.PRESETS.balanced.transparency), 11, "Balanced tint (the default and Custom start)");
+  assert.equal(pure.tintPercent(pure.PRESETS.high.transparency), 13, "High tint");
+  assert.equal(pure.tintPercent(100), 6, "the clearest setting");
+  assert.equal(pure.tintPercent(0), 40, "the strongest tint the slider reaches");
+  const custom = loadGlass({ storage: { graip_workspace: JSON.stringify({ liquid: true }), graip_liquidPreset: "custom" } });
+  assert.equal(custom.props["--lg-tint"], "11%", "Custom with no saved values starts at the Balanced tint");
+  const raised = loadGlass({ storage: { graip_workspace: JSON.stringify({ liquid: true }), graip_liquidTransparency: "20" } });
+  assert.equal(raised.props["--lg-tint"], "33%", "a lower Transparency value raises the tint");
 });

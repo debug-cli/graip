@@ -21,11 +21,13 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   // Performance presets (R9-06). Low is for Chromebooks and phone-class CPUs: a small blur and no refraction.
-  // Balanced is the default. High is the full look. Preset ids are stored; display names live in Settings.
+  // Balanced is the default (and the Custom starting point). High is the full look. Preset ids are stored; display
+  // names live in Settings. Every preset keeps the tint low (mostly clear glass, enough tint for legibility). The
+  // Transparency value sets the tint: higher is clearer, lower adds tint (see tintPercent).
   const PRESETS = {
-    low: { transparency: 30, blur: 4, refraction: 0 },
-    balanced: { transparency: 50, blur: 16, refraction: 60 },
-    high: { transparency: 70, blur: 28, refraction: 100 },
+    low: { transparency: 90, blur: 4, refraction: 0 },
+    balanced: { transparency: 85, blur: 16, refraction: 60 },
+    high: { transparency: 80, blur: 28, refraction: 100 },
   };
   const PRESET_NAMES = ['low', 'balanced', 'high', 'custom'];
   const DEFAULT_PRESET = 'balanced';
@@ -59,8 +61,8 @@
     const hit = Object.keys(PRESETS).find((name) => PRESETS[name].transparency === t.transparency && PRESETS[name].blur === t.blur && PRESETS[name].refraction === t.refraction);
     return hit || 'custom';
   }
-  // Pure: CSS tint percentage for a transparency value (more transparency, lighter tint).
-  function tintPercent(transparency) { return Math.round(44 - transparency * 0.3); }
+  // Pure: CSS tint percentage for a transparency value. 100 (clearest) gives 6%, 0 gives 40%. The presets sit at 9-13%.
+  function tintPercent(transparency) { return Math.round(40 - transparency * 0.34); }
   // Pure: a blur declaration the browser accepts. Both spellings are tried, since older Chromium needs the prefix.
   function supportedBy(css) {
     return !!(css && css.supports && (css.supports('backdrop-filter', 'blur(2px)') || css.supports('-webkit-backdrop-filter', 'blur(2px)')));
