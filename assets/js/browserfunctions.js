@@ -227,6 +227,39 @@ async function scramjetFrameFor(tabId, element) {
   return frame;
 }
 
+/**
+ * Title of graip's own 404 page. The static host serves that page when a proxy
+ * URL reaches it before this page's service worker controls the request (the
+ * owner saw this only on the first load of a new tab or site).
+ */
+const GRAIP_NOT_FOUND_TITLE = "404 | graip";
+
+/**
+ * @param {Document | null | undefined} doc the frame's document after load
+ * @returns {boolean} true when the frame shows the static host's 404 page
+ */
+function isUninterceptedNotFound(doc) {
+  return !!doc && doc.title === GRAIP_NOT_FOUND_TITLE;
+}
+
+/**
+ * Waits for the service worker to control this page and the Scramjet controller
+ * to exist, then points the same tab's frame at the same target again.
+ *
+ * @param {number} tabId
+ * @param {HTMLIFrameElement} element the tab's frame
+ * @param {string} target the URL the tab was loading
+ * @returns {Promise<void>}
+ */
+async function retryUninterceptedNavigation(tabId, element, target) {
+  await waitForServiceWorkerControl();
+  const frame = await scramjetFrameFor(tabId, element);
+  frame.go(target);
+}
+
+/** Tabs that already had one automatic retry for a 404 on their first load. */
+const firstLoadRetries = new Set();
+
 /** GraipWisp points a wisp server that answered at whatever transport is in use. */
 const transportTarget = {
   async setTransport(server) {
@@ -762,6 +795,9 @@ async function go(target, tabId = aTab) {
       serviceWorkerReady,
       ensureTransport(),
     ]);
+    // The frame's first request is only intercepted by a controlling worker,
+    // so check control again right before navigating (R9-04).
+    await waitForServiceWorkerControl();
   } catch (error) {
     console.error("[graip] proxy transport unavailable:", error);
     setTabError(GraipWisp.describeError(error), tabId);
@@ -775,6 +811,21 @@ async function go(target, tabId = aTab) {
       try {
         const iframeDoc =
           viewframe.contentDocument || viewframe.contentWindow.document;
+
+        // R9-04: a first load that reached the static host's 404 page gets one
+        // retry once the worker controls this page. Only the first load does.
+        if (
+          !isUltravioletBackend() &&
+          isUninterceptedNotFound(iframeDoc) &&
+          !firstLoadRetries.has(tabId)
+        ) {
+          firstLoadRetries.add(tabId);
+          graipLog.w("first load returned a 404, retrying once", { tabId });
+          retryUninterceptedNavigation(tabId, viewframe, target).catch((error) => {
+            setTabError(GraipWisp.describeError(error), tabId);
+          });
+          return;
+        }
 
         // sw.js stamps the page it renders when the proxy server is unreachable,
         // which is how a server that dies mid-session gets noticed
@@ -790,6 +841,7 @@ async function go(target, tabId = aTab) {
         // A real page loaded, so any previous server attempts for this URL are
         // no longer needed.
         recoveryAttempts.delete(tabId);
+        firstLoadRetries.delete(tabId);
 
         const title = iframeDoc.title || new URL(cTab.url).hostname;
 

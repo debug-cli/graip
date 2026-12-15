@@ -7,9 +7,9 @@
 (function (global) {
   'use strict';
 
-  // The Home search pill, the omnibox, the tab strip, the game bubble.
+  // The Home search pill, the omnibox, the tab strip, the game bubble, the Settings panel (R9-02).
   // .browser-controls is a fixed transparent wrapper, so it is not a target.
-  const TARGETS = ['#ws-pill', '.searchathome', '.graip-bubble', '#searchbar', '.tabs .tab', '.tabs .newtab'];
+  const TARGETS = ['#ws-pill', '.searchathome', '.graip-bubble', '#searchbar', '.tabs .tab', '.tabs .newtab', '.settings-container'];
   const PREF_KEY = 'graip_workspace';
 
   // Pure: a blur declaration the browser accepts. Both spellings are tried, since older Chromium needs the prefix.

@@ -231,6 +231,10 @@ nav ul li.disabled {
     flex-direction: row;
 }
 
+.settings-container > .container {
+    height: 100%;
+}
+
 .settings-container,
 .chat-container {
     background: color-mix(in srgb, var(--bg) 30%, transparent 70%);
@@ -263,9 +267,10 @@ nav ul li.disabled {
 
 .settings-sidebar {
     width: 25%;
-    height: calc(50vh - 12px);
-    max-height: calc(100% - 20px);
-    padding: 2px 2px 58px;
+    box-sizing: border-box;
+    height: calc(100% - 52px);
+    max-height: none;
+    padding: 2px 2px 0;
     position: relative;
     left: 0;
     margin: 4px;
@@ -277,13 +282,14 @@ nav ul li.disabled {
 }
 
 .settings-sidebar::after {
+    display: none;
     content: "";
     position: absolute;
     z-index: 2;
     left: 0;
     bottom: 0;
     width: 100%;
-    height: 68px;
+    height: 28px;
     pointer-events: none;
     background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg) 62%, transparent) 48%, color-mix(in srgb, var(--bg) 94%, transparent) 100%);
     backdrop-filter: blur(7px);
@@ -321,10 +327,11 @@ nav ul li.disabled {
     position: absolute;
     right: 0;
     top: 4%;
+    bottom: 10px;
     margin: 4px;
     margin-left: 18px;
     left: 26%;
-    height: 45vh;
+    height: auto;
     overflow-y: auto;
     padding-right: 12px;
 }
@@ -512,6 +519,10 @@ p a:hover {
     width: 35px;
     aspect-ratio: 1;
     padding: 0px;
+    min-height: 0;
+    background: transparent;
+    border: 0;
+    color: inherit;
     margin-top: 2px;
     font-size: 15px;
     border-radius: 50%;
@@ -562,10 +573,15 @@ p a:hover {
 }
 
 .tab span {
+    /* R9-05: one line, clipped inside the tab, with a fade at the end instead of a wrap */
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
-    width: 80%;
-    margin-right: -50px;
-    mask-image: linear-gradient(to right, black 70%, transparent 100%);
+    white-space: nowrap;
+    text-overflow: clip;
+    mask-image: linear-gradient(to right, black 82%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, black 82%, transparent 100%);
 }
 
 .tab:hover {
@@ -584,10 +600,16 @@ p a:hover {
 }
 
 .tab .close-btn {
-    font-size: 20px;
-    position: relative;
-    top: 10%;
-    right: -30%;
+    /* R9-05: a smaller, centred close X that keeps its place at the end of the tab */
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-left: 6px;
+    font-size: 11px;
+    border-radius: 6px;
     cursor: pointer;
     transition: 0.2s;
 }
@@ -1784,7 +1806,11 @@ span.online-count {
     .mobile-game-play { width: 100%; min-height: 46px; border: 1px solid color-mix(in srgb, var(--accent) 65%, white 35%); border-radius: 999px; color: white; background: var(--accent); font-size: 16px; font-weight: 700; }
 
     /* the settings sheet has a fixed 625px body; let it breathe */
-    .settings-container,
+    .settings-container {
+        width: min(96vw, 625px);
+        height: min(calc(100dvh - 180px), 620px);
+    }
+
     .chat-container {
         width: min(96vw, 625px);
         height: min(88vh, 620px);
@@ -1915,7 +1941,7 @@ span.online-count {
     /* settings: sidebar tabs on top, content below */
     .settings-container {
         width: 96vw;
-        height: 86vh;
+        height: min(calc(100dvh - 180px), 620px);
         border-radius: 20px;
     }
 
