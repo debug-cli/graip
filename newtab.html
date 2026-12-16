@@ -41,6 +41,11 @@
     <script src="/assets/js/workspace.js" defer></script>
     <link rel="stylesheet" href="/assets/css/workspace.css">
     <script>
+        // R10-02: the id of the tab this newtab is shown in, so the search goes to that tab.
+        function ownTabId() {
+            try { return window.frameElement && window.frameElement.dataset ? window.frameElement.dataset.frameId || null : null; }
+            catch (_) { return null; }
+        }
         document.getElementById('newtab-search').addEventListener('submit', function (event) {
             event.preventDefault();
             const query = document.getElementById('homesearch').value.trim();
@@ -50,7 +55,7 @@
             // n4-7: navigate the current tab instead of opening a new one.
             try {
                 if (parent !== window && typeof parent.nav === 'function') {
-                    parent.nav(query);
+                    parent.nav(query, ownTabId());
                     if (window.GraipLog) window.GraipLog.action('newtab', 'search submitted', { engine });
                     return;
                 }
@@ -59,7 +64,10 @@
             // No parent shell (standalone page): navigate directly.
             if (window.GraipLog) window.GraipLog.action('newtab', 'search submitted', { engine });
             let url = query;
-            if (!url.includes('.') || url.includes(' ')) {
+            // R10-24: an absolute http(s) address is used as typed, before the search heuristic.
+            if (/^https?:\/\//i.test(url)) {
+                // keep as typed
+            } else if (!url.includes('.') || url.includes(' ')) {
                 // CR-16: blocked storage must not throw after preventDefault(); the default template is used instead.
                 let template;
                 try { template = window.GraipWorkspaceCore.parse(localStorage.getItem('graip_workspace')).searchTemplate; } catch (_) { template = undefined; }

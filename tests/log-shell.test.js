@@ -56,6 +56,7 @@ test('O1-52: "request proxied" for one host is one entry with a count within 5 s
   const example = proxied.find((e) => e.data && String(e.data.url).includes('example.com'));
   assert.equal(example.data.count, 5, 'the count covers all five requests');
   assert.ok(!JSON.stringify(log.entries()).includes('q=0'), 'query strings are never logged');
+  assert.equal(example.data.url, 'https://example.com/page', 'the logged address is the origin and path, with no query');
 });
 
 test('clear() cuts off older entries and keeps the "log cleared" note', () => {

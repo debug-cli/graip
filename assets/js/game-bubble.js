@@ -245,8 +245,12 @@
   bubble.addEventListener('pointercancel', endDrag);
 
   // A click is a tap, or a keyboard Enter/Space (detail 0). Drags suppress it.
-  bubble.addEventListener('click', () => {
-    if (suppressClick) { suppressClick = false; return; }
+  bubble.addEventListener('click', (event) => {
+    // R10-12: a keyboard activation (detail 0) is never the click left over from a drag.
+    const keyboard = event.detail === 0;
+    const dragLeftover = suppressClick && !keyboard;
+    suppressClick = false;
+    if (dragLeftover) return;
     unsleep();
     armIdle();
     if (!overlayOpen()) log('game bubble open');
@@ -279,7 +283,16 @@
     if (e.key === 'Escape' && overlayOpen()) global.postMessage({ type: 'alt-g' }, origin);
   });
 
-  function syncCovered() { bubble.classList.toggle('is-covered', overlayOpen()); }
+  // R10-11: a covered bubble is hidden, so focus moves off it first (to the overlay's hide control).
+  function syncCovered() {
+    const covered = overlayOpen();
+    if (covered && doc.activeElement === bubble) {
+      const hide = doc.getElementById('overlay-hide');
+      if (hide && typeof hide.focus === 'function') hide.focus();
+      else if (typeof bubble.blur === 'function') bubble.blur();
+    }
+    bubble.classList.toggle('is-covered', covered);
+  }
   if (overlay && global.MutationObserver) {
     new global.MutationObserver(syncCovered).observe(overlay, { attributes: true, attributeFilter: ['class'] });
   }

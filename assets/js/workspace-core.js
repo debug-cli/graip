@@ -181,8 +181,11 @@
       if (event.key !== 'Enter' || input.disabled) return;
       event.preventDefault();
       input.checked = !input.checked;
-      // a checkbox fires change for Space; Enter gets the same change, through the same handler.
-      if (typeof input.onchange === 'function') input.onchange({ type: 'change', target: input });
+      // a checkbox fires change for Space; Enter dispatches the same bubbling change, so the
+      // aria-checked listener and onchange both run once (CR9-06).
+      const change = typeof Event === 'function' ? new Event('change', { bubbles: true }) : { type: 'change', bubbles: true, target: input };
+      if (typeof input.dispatchEvent === 'function') input.dispatchEvent(change);
+      else if (typeof input.onchange === 'function') input.onchange(change);
     });
     // onchange, like the rest of the Settings controls (the fake DOM in the tests only sees this form).
     if (typeof opts.onChange === 'function') input.onchange = () => opts.onChange(input.checked);

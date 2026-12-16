@@ -14,6 +14,9 @@
   var MAX_CHATS = 200;
   var MAX_MESSAGES = 500;
   var MAX_TEXT = 20000;
+  // The chat list must fit the Backup export (settings-io.js CHAT_LIST_MAX_BYTES), or Export chats
+  // would leave it out. Counted the way the file holds it: the JSON text, escaped once more.
+  var MAX_STORE_BYTES = 1800000;
   var MAX_TITLE = 60;
   var MAX_SRC = 2048;
   var IMAGE_HOST = "https://image.pollinations.ai/";
@@ -86,6 +89,16 @@
     return { v: VERSION, active: active, chats: chats };
   }
 
+  function cleanPrompt(prompt) {
+    return String(prompt == null ? "" : prompt).trim().slice(0, MAX_TEXT);
+  }
+
+  function storedBytes(model) {
+    var text = JSON.stringify(JSON.stringify(model));
+    if (typeof TextEncoder === "function") return new TextEncoder().encode(text).length;
+    return unescape(encodeURIComponent(text)).length;
+  }
+
   function empty() {
     return { v: VERSION, active: null, chats: [] };
   }
@@ -100,6 +113,11 @@
     var log = typeof opts.log === "function" ? opts.log : function () {};
     var now = typeof opts.now === "function" ? opts.now : function () { return Date.now(); };
     var state = read();
+    // Set when a write was refused. The chats then stay in this window, and sync() does not
+    // reload storage, which would drop them.
+    var unsaved = false;
+    // Why the last send or new chat was refused: "limit", "full", "size" or "empty". Null otherwise.
+    var lastRefusal = null;
 
     function read() {
       var raw = null;
@@ -112,10 +130,16 @@
       if (!storage) return false;
       try {
         storage.setItem(KEY, JSON.stringify(state));
+        unsaved = false;
         return true;
       } catch (_) {
-        return false; // storage full or blocked: the chat stays for this page only
+        unsaved = true;  // storage full or blocked: the chat stays for this page only
+        return false;
       }
+    }
+
+    function fitsStore() {
+      return storedBytes(state) <= MAX_STORE_BYTES;
     }
 
     function find(id) {
@@ -127,7 +151,7 @@
     // Another window may have added or changed chats since, and saving the stale copy would drop them.
     // This window keeps its own open chat when that chat still exists.
     function sync() {
-      if (!storage) return;
+      if (!storage || unsaved) return;
       var latest = read();
       var active = state.active;
       state = latest;
@@ -138,12 +162,21 @@
       return "c" + now().toString(36) + Math.random().toString(36).slice(2, 8);
     }
 
+    // Adds an empty chat and makes it active. Returns null when the list is full or too large.
+    // The caller saves. A refusal is also recorded in lastRefusal.
     function startChat() {
       sync();
+      if (state.chats.length >= MAX_CHATS) { lastRefusal = "limit"; return null; }
       var chat = { id: newId(), title: DEFAULT_TITLE, archived: false, updated: now(), messages: [] };
+      var before = state.active;
       state.chats.push(chat);
       state.active = chat.id;
-      save();
+      if (!fitsStore()) {
+        state.chats.pop();
+        state.active = before;
+        lastRefusal = "size";
+        return null;
+      }
       return chat;
     }
 
@@ -172,19 +205,28 @@
       },
 
       newChat: function () {
+        sync();
         var reuse = state.active ? find(state.active) : null;
         if (reuse && !reuse.archived && reuse.messages.length === 0) {
           log("open chat", { reused: true });
           return reuse.id;
         }
-        if (state.chats.length >= MAX_CHATS) {
-          log("new chat", { ok: false, reason: "limit" });
+        lastRefusal = null;
+        var chat = startChat();
+        if (!chat) {
+          log("new chat", { ok: false, reason: lastRefusal });
           return null;
         }
-        var chat = startChat();
+        save();
         log("new chat", { ok: true });
         return chat.id;
       },
+
+      /** The text a prompt is stored and sent as. Callers send this exact string. */
+      normalize: function (prompt) { return cleanPrompt(prompt); },
+
+      /** Why the last send or new chat was refused, or null. */
+      refusal: function () { return lastRefusal; },
 
       select: function (id) {
         sync();
@@ -219,18 +261,32 @@
 
       /** Records the user's prompt in the active chat (or a new one). Returns the chat id, or null. */
       send: function (prompt, kind) {
-        var text = String(prompt == null ? "" : prompt).trim().slice(0, MAX_TEXT);
-        if (!text) return null;
+        var text = cleanPrompt(prompt);
+        lastRefusal = null;
+        if (!text) { lastRefusal = "empty"; return null; }
         sync();
         var chat = state.active ? find(state.active) : null;
         if (!chat || chat.archived) {
-          if (state.chats.length >= MAX_CHATS) { log("send message", { ok: false, reason: "limit" }); return null; }
           chat = startChat();
+          if (!chat) { log("send message", { ok: false, reason: lastRefusal }); return null; }
         }
-        if (chat.messages.length >= MAX_MESSAGES) { log("send message", { ok: false, reason: "chat full" }); return null; }
+        if (chat.messages.length >= MAX_MESSAGES) {
+          lastRefusal = "full";
+          log("send message", { ok: false, reason: "chat full" });
+          return null;
+        }
+        var before = { title: chat.title, updated: chat.updated };
         chat.messages.push({ role: "user", kind: "text", text: text });
         if (chat.messages.length === 1) chat.title = titleFrom(text);
         chat.updated = now();
+        if (!fitsStore()) {
+          chat.messages.pop();
+          chat.title = before.title;
+          chat.updated = before.updated;
+          lastRefusal = "size";
+          log("send message", { ok: false, reason: "size" });
+          return null;
+        }
         save();
         log("send message", { kind: kind === "image" ? "image" : "text" });
         return chat.id;
@@ -242,8 +298,14 @@
         var chat = find(id);
         var clean = validMessage(Object.assign({}, message, { role: "ai" }));
         if (!chat || !clean || chat.messages.length >= MAX_MESSAGES) return false;
+        var previous = chat.updated;
         chat.messages.push(clean);
         chat.updated = now();
+        if (!fitsStore()) {
+          chat.messages.pop();
+          chat.updated = previous;
+          return false;
+        }
         save();
         log("assistant reply", { kind: clean.kind });
         return true;

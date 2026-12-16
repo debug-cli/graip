@@ -591,7 +591,14 @@ function closeTab(tId) {
   saveTabSession();
 }
 
-function nav(i) {
+// R10-02: a newtab passes the id of the tab it sits in, so its search lands in that tab and not in
+// the active one. Without an id, the active tab is used, as before.
+function tabForNav(tabId) {
+  if (tabId === undefined || tabId === null || tabId === "") return bTabs.find((t) => t.id === aTab) || null;
+  return bTabs.find((t) => String(t.id) === String(tabId)) || null;
+}
+
+function nav(i, tabId) {
   if (typeof i !== "string" || !i.trim()) return;
 
   let url = i.trim();
@@ -599,7 +606,7 @@ function nav(i) {
   // m4-3: if the input is already an http(s) URL, pass it through unchanged
   // before the dot/space search heuristic mangles it.
   if (/^https?:\/\//i.test(url)) {
-    const cTab = bTabs.find((t) => t.id === aTab);
+    const cTab = tabForNav(tabId);
     if (!cTab) return;
     cTab.history.push(url);
     cTab.historyIndex++;
@@ -618,7 +625,7 @@ function nav(i) {
     }
   }
 
-  const cTab = bTabs.find((t) => t.id === aTab);
+  const cTab = tabForNav(tabId);
   if (!cTab) return;
 
   cTab.history.push(url);
@@ -627,7 +634,7 @@ function nav(i) {
   cTab.url = url;
   graipLog.a("navigate", { url });
 
-  go(url);
+  go(url, cTab.id);
 }
 
 /**
@@ -1363,6 +1370,8 @@ window.addEventListener("pagehide", () => {
       if (!line) { line = document.createElement('div'); line.id = 'ws-loading-line'; line.className = 'ws-loading-line'; line.setAttribute('role','progressbar'); line.setAttribute('aria-label','Loading active tab'); document.body.appendChild(line); }
     } else if (line) line.remove();
     document.querySelectorAll('.viewframe.ws-split').forEach(f => { f.classList.remove('ws-split'); ['left','width'].forEach(p => f.style.removeProperty(p)); });
+    // R10-14: the divider is rebuilt on each refresh, so remember whether it had focus.
+    const dividerHadFocus = !!divider && document.activeElement === divider;
     if (divider) { divider.remove(); divider = null; }
     clearSplitTabs();
     if (!split || bTabs.length < 2) { sweepInactivity(); return; }
@@ -1388,6 +1397,7 @@ window.addEventListener("pagehide", () => {
     divider.onpointerup=()=>{delete divider.dataset.drag;graipLog.a('divider resize',{via:'pointer'});};
     divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();graipLog.a('divider resize',{});position(ratio+(e.key==='ArrowLeft'?-2:2));}};
     document.body.appendChild(divider);
+    if (dividerHadFocus && typeof divider.focus === 'function') divider.focus();
   }
   // CR-13: the sleep timer counts from the moment a pane is hidden, not from the next poll tick.
   function sweepInactivity() {

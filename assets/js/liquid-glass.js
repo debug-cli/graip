@@ -261,6 +261,16 @@
     bezel.filters.clear();
   }
 
+  // R10-17: forget targets that are no longer in the document (also when refraction is off).
+  function pruneTargets() {
+    bezel.tracked.forEach((el) => {
+      if (el.isConnected === false) {
+        bezel.tracked.delete(el);
+        if (bezel.observer && bezel.observer.unobserve) bezel.observer.unobserve(el);
+      }
+    });
+  }
+
   function clearBezelVar(el) {
     if (el && el.style && typeof el.style.removeProperty === 'function') el.style.removeProperty('--lg-refract');
   }
@@ -345,6 +355,7 @@
     if (state.on) trackTargets();
     if (state.refract && !fitBezels()) state.refract = false;
     if (!state.refract) {
+      pruneTargets();
       bezel.tracked.forEach(clearBezelVar);
       dropBezels();
     }

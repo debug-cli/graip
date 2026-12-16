@@ -163,19 +163,23 @@
     if (holder.classList.contains('settings-hidden') && typeof root.toggleSettings === 'function') root.toggleSettings();
     if (typeof root.switchSettingsPage === 'function') root.switchSettingsPage(section);
   }
-  // A newtab window has no navTo/rSearch of its own. It navigates through the parent
-  // shell's nav() (the same path the newtab search form uses) and otherwise falls back
-  // to a direct load, so saved games and bookmarks still open in every newtab shell.
+  // R10-01: a newtab window has no navTo/rSearch of its own. A first-party page (/pages/...) loads
+  // in this frame. It must not go through the parent's nav() or rSearch(): both treat the path as
+  // a web address (they add https:// and send it through the proxy), so the page never opens.
   function navigateFromNewtab(target) {
-    try { if (root.parent && root.parent !== root && typeof root.parent.nav === 'function') { root.parent.nav(target); return true; } } catch (_) { /* cross-origin parent */ }
-    try { if (root.parent && root.parent !== root && typeof root.parent.rSearch === 'function') { root.parent.rSearch(target); return true; } } catch (_) { /* cross-origin parent */ }
+    try { if (root.location) { root.location.href = target; return true; } } catch (_) { /* navigation blocked */ }
     return false;
   }
   function openPage(page) {
     const w = host(); if (w !== root) return w.GraipWorkspace.openPage(page);
     // Only a newtab (no shell navigation of its own) takes this path. The main shell keeps navTo().
     if (!root.navTo && !root.toggleGames && !root.toggleApps && typeof root.localStorage !== 'undefined') {
-      const target = '/pages/' + String(page).replace(/^\/?pages\//, '').replace(/\.html$/, '') + '.html';
+      // R10-22: the query and hash of a page (play.html?launch=...) stay after the .html extension.
+      const bare = String(page).replace(/^\/?pages\//, '');
+      const cut = bare.search(/[?#]/);
+      const name = cut === -1 ? bare : bare.slice(0, cut);
+      const rest = cut === -1 ? '' : bare.slice(cut);
+      const target = '/pages/' + name.replace(/\.html$/, '') + '.html' + rest;
       if (navigateFromNewtab(target)) return;
       if (root.location && root.parent === root) root.location.href = target;
       return;
@@ -318,8 +322,8 @@
     button('Clear variable overrides',()=>{save('advanced',{});applyAppearance();},advanced);
     setting(g,'glass','Glass panels');const liquid=setting(g,'liquid','Liquid Glass (Chrome only)');const liquidRow=liquid.closest('.ws-field');const liquidNote=el('p','',{id:'ws-liquid-note',class:'ws-note'});liquid.setAttribute('aria-describedby','ws-liquid-note');if(liquidRow&&liquidRow.parentNode)liquidRow.parentNode.insertBefore(liquidNote,liquidRow.nextSibling);else g.append(liquidNote);const showLiquidNote=()=>{const why=root.GraipLiquid?root.GraipLiquid.reason():'';liquidNote.textContent=why;liquidNote.hidden=!why;};showLiquidNote();if(!(root.GraipLiquid&&root.GraipLiquid.supported())){liquid.disabled=true;}liquid.addEventListener('change',showLiquidNote);liquidTuning(g,liquid);setting(g,'background','Home / new-tab background',['None','Color','Image']);setting(g,'backgroundColor','Background color');
     const image=input('file','');image.accept='image/png,image/jpeg,image/webp,image/gif';field(g,'Background image (device only, max 8 MB)',image);
-    image.onchange=async()=>{const file=image.files[0];if(!file)return;if(file.size>8*1024*1024||!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){status('Choose a PNG, JPEG, WebP or GIF under 8 MB.');return;}try{await imageStore('put',file);save('background','Image');applyAppearance();status('Image saved only on this device.');}catch(e){status(e.message);}};
-    button('Delete stored image',async()=>{try{await imageStore('delete');save('background','None');applyAppearance();status('Stored image deleted.');}catch(e){status(e.message);}},g);
+    image.onchange=async()=>{const file=image.files[0];if(!file)return;if(file.size>8*1024*1024||!/^image\/(png|jpeg|webp|gif)$/.test(file.type)){status('Choose a PNG, JPEG, WebP or GIF under 8 MB.');return;}try{await imageStore('put',file);save('background','Image');applyAppearance();status('Image saved only on this device.');}catch(_){status('Image storage is unavailable on this device.');}};
+    button('Delete stored image',async()=>{try{await imageStore('delete');save('background','None');applyAppearance();status('Stored image deleted.');}catch(_){status('The stored image could not be deleted.');}},g);
     g.append(el('p','Images never enter backups or share codes. Imported Image mode needs an image already stored on this device.'));
     const snow=setting(g,'snow','Falling snow');snow.id='ws-snow-control';g.append(el('p','Snow is disabled by your system or graip reduced-motion preference.',{id:'ws-snow-note'}));setting(g,'density','Snow density');
     setting(g,'font','Google Fonts family name');
@@ -514,7 +518,7 @@ let area=$('#ws-home');if(!area){area=el('div',null,{id:'ws-home'});home.append(
     const list=el('div',null,{class:'ws-tile-editor'});
     const keys=[['shortcuts','Bookmarks'],['clock','Clock'],['todo','To-do'],['notes','Notes'],['calc','Calculator'],['timer','Timer'],['calendar','Calendar'],['pill','Top-center clock pill']];
     const boxes={};
-    const setOne=(k,on)=>{boxes[k].checked=on;save(k,on);};
+    const setOne=(k,on)=>{boxes[k].checked=on;boxes[k].setAttribute('aria-checked',on?'true':'false');save(k,on);};
     keys.forEach(([k,label])=>{const cb=switchField(list,label,'ws-tile-'+k,!!prefs[k],(on)=>{save(k,on);renderHome();renderPill();L('tile toggle',{key:k,on});});boxes[k]=cb;});
     box.append(list);
     const row=el('div',null,{class:'ws-tile-editor-actions'});

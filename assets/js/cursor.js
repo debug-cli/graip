@@ -172,4 +172,10 @@ function removeCursor() {
 
 if (useCursor === "yes" && localStorage.getItem("graip_reduceMotion") !== "yes") {
   cursor();
+  // R10-10: the phone tier can change while the page is open (a resize or a rotation).
+  if (window.matchMedia) {
+    const phoneQuery = window.matchMedia("(max-width: 640px)");
+    const followTier = () => { if (phoneTier()) cursor(); else removeCursor(); };
+    if (phoneQuery && phoneQuery.addEventListener) phoneQuery.addEventListener("change", followTier);
+  }
 }

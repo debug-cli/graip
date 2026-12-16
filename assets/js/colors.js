@@ -12,6 +12,14 @@
     if (link && theme !== 'default') {
         link.href = `/assets/css/themes/${theme}.css`;
     }
+    // CR9-15: the Reduced Motion classes follow the saved setting, also when another window changes it.
+    function applyReduceMotion() {
+        const on = (() => {
+            try { return global.localStorage.getItem('graip_reduceMotion') === 'yes'; } catch (_) { return false; }
+        })();
+        document.documentElement.classList.toggle('graip-reduced-motion', on);
+        document.documentElement.classList.toggle('reduce-motion', on);
+    }
     function apply() {
         const C = global.GraipWorkspaceCore;
         if (!C || !document.documentElement) return;
@@ -40,11 +48,7 @@
                 font.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(fontName) + '&display=swap';
             } else if (font) { font.remove(); }
         }
-        const graipReducedMotion = (() => {
-            try { return global.localStorage.getItem('graip_reduceMotion') === 'yes'; } catch (_) { return false; }
-        })();
-        document.documentElement.classList.toggle('graip-reduced-motion', graipReducedMotion);
-        document.documentElement.classList.toggle('reduce-motion', graipReducedMotion);
+        applyReduceMotion();
     }
     if (global.GraipWorkspaceCore) apply();
     else if (raw && document.createElement && document.head) {
@@ -68,6 +72,7 @@
             if (global.GraipWorkspaceCore) apply();
             else loadCore(); // first update may arrive before the injected core finishes
         }
+        if (event.key === 'graip_reduceMotion') applyReduceMotion();
         if (event.key === 'graip_theme' && link) { const name = event.newValue || 'midnight'; link.href = name === 'default' ? '/assets/css/colors.css' : `/assets/css/themes/${name}.css`; }
     });
     if (global.matchMedia) {

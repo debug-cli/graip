@@ -381,6 +381,15 @@
     return out;
   }
 
+  /** R10-05: true when the saved chat list goes into an export file. Over the budget it is left out. */
+  function chatListFits() {
+    const entry = BY_KEY["graip_assistantChats"];
+    if (!entry) return true;
+    const value = read(entry.key);
+    if (!has(entry, value)) return true;  // nothing saved, so nothing can be left out
+    return sanitize(entry, value).ok;      // the same check collect() makes before it writes the key
+  }
+
   function exportData(only) {
     let page = "";
     try {
@@ -905,12 +914,18 @@
     global.GraipSettingsUiSave = function () {
       const chosen = selectedGroups(doc);
       if (!chosen.length) { toast("error", "Pick at least one category."); return; }
+      const left = chosen.includes("assistant") && !api.chatListFits();
       download(chosen);
+      if (left) toast("warning", "Assistant chats were left out: they are too large for one file.");
     };
     // O1-26: a separate Export chats file that holds only the assistant group.
     global.GraipSettingsUiChats = function () {
       const count = global.GraipAssistantChats ? readChatCount() : 0;
       if (!count) { toast("error", "No assistant chats saved on this device yet."); return; }
+      if (!api.chatListFits()) {
+        toast("error", "Chats are too large to export in one file. Nothing was saved.");
+        return;
+      }
       download(["assistant"], `graip-chats-${stamp()}.json`);
     };
     global.GraipSettingsUiCopy = function () {
@@ -943,6 +958,7 @@
     describe,
     reset,
     download,
+    chatListFits,
     copy,
     importFile,
     summary,

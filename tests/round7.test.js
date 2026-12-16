@@ -183,6 +183,15 @@ function outranks(a, b) {
   return false;
 }
 
+test('R10-35: the shipped Movies heading rule sets the page font', () => {
+  // The rule is read from the page itself, not from a copy of its selector.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'pages', 'movies.html'), 'utf8');
+  const at = html.indexOf('.movies-page h1 {');
+  assert.ok(at >= 0, 'the Movies heading rule is in the page');
+  const block = html.slice(at, html.indexOf('}', at));
+  assert.ok(block.includes('font-family:'), 'that rule sets a font-family');
+});
+
 test('R7-01: a page rule scoped to the Movies heading outranks the injected h1 rule', () => {
   // colors.js injects "... h1 {...}" (one element). The Movies page rule is ".movies-page h1",
   // which carries a class, so it must win the cascade over the bare element selector.

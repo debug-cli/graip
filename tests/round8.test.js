@@ -56,7 +56,8 @@ function switchHarness() {
     id: '',
     setAttribute(k, v) { this.attrs[k] = String(v); },
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-    dispatchEvent(event) { (listeners[event.type] || []).forEach((fn) => fn(event)); return true; },
+    // like a browser: the onchange property runs first, then the listeners
+    dispatchEvent(event) { if (typeof this['on' + event.type] === 'function') this['on' + event.type](event); (listeners[event.type] || []).forEach((fn) => fn(event)); return true; },
   };
   const make = () => ({ children: [], attrs: {}, className: '', setAttribute(k, v) { this.attrs[k] = String(v); }, append(...n) { this.children.push(...n); } });
   const doc = {
@@ -123,12 +124,17 @@ function loadWisp(options) {
   const logged = [];
   const outcomes = opts.outcomes || {};
   const sockets = [];
+  // Sockets still waiting for an answer, and the most that were waiting at once.
+  let pending = 0;
+  let peakPending = 0;
   class FakeSocket {
     constructor(url) {
       this.url = url;
       this.readyState = 0;
       this.binaryType = '';
       sockets.push(url);
+      pending++;
+      peakPending = Math.max(peakPending, pending);
       const plan = outcomes[url] || { answer: false };
       const delay = plan.ms === undefined ? 5 : plan.ms;
       setTimeout(() => {
@@ -140,6 +146,7 @@ function loadWisp(options) {
           this.readyState = 3;
           if (this.onclose) this.onclose({ code: 1006 });
         }
+        pending--;
       }, delay);
     }
     close() { this.readyState = 3; }
@@ -167,7 +174,7 @@ function loadWisp(options) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(source, ctx);
-  return { W: ctx.GraipWisp, store, logged, sockets, ctx };
+  return { W: ctx.GraipWisp, store, logged, sockets, ctx, peakPending: () => peakPending };
 }
 
 test('R8-05: Auto is a selection id, not a server, and it is not one of the presets', () => {
@@ -202,18 +209,11 @@ test('R8-05: probeFastest keeps the concurrency bounded', async () => {
   const urls = Array.from({ length: 12 }, (_, i) => `wss://s${i}.example/wisp/`);
   const outcomes = {};
   urls.forEach((u) => { outcomes[u] = { answer: false, ms: 20 }; });
-  const { W, sockets } = loadWisp({ outcomes });
-  let open = 0;
-  let peak = 0;
-  const realSocket = W.probeWispServer;
-  // count the probes in flight at once through the real probe
-  const countingProbe = (url, o) => {
-    open++; peak = Math.max(peak, open);
-    return realSocket(url, o).finally(() => { open--; });
-  };
-  W.probeWispServer = countingProbe;
+  const { W, sockets, peakPending } = loadWisp({ outcomes });
   await W.probeFastest(urls, { concurrency: 4, timeoutMs: 500, maxWaitMs: 4000 });
-  assert.ok(peak <= 4, `at most 4 probes at once (saw ${peak})`);
+  // R10-31: measured at the socket, so the count is the real number of probes waiting at once.
+  assert.ok(peakPending() <= 4, `at most 4 sockets waiting at once (saw ${peakPending()})`);
+  assert.ok(peakPending() > 1, 'the probes do run in parallel');
   assert.equal(sockets.length, 12, 'every server was tried');
 });
 
@@ -300,4 +300,19 @@ test('R8-03: the orb is hidden by CSS above the phone width, and only there', ()
   const block = css.slice(css.indexOf('@media (min-width: 641px)'));
   assert.ok(block.includes('#cursor-thank-you-zxs'), 'the orb is the element hidden');
   assert.ok(/display:\s*none\s*!important/.test(block), 'it is removed from view, not just faded');
+});
+
+// R10-21: a server picked with the Find best server button is the saved choice, as in Settings.
+// Auto (source "auto") only uses the fastest server for this load, so it does not change the choice.
+test('R10-21: Find best server saves its pick as the configured choice; the Auto path does not', async () => {
+  const outcomes = { 'wss://definitelyscience.com/wisp/': { answer: true, ms: 5 } };
+  const { W, store } = loadWisp({ outcomes });
+  const best = await W.findBestServer({ source: 'button', timeoutMs: 500, maxWaitMs: 2000 });
+  assert.ok(best, 'a server answered');
+  assert.equal(store.graip_wispUrlSelected, 'Definitely Science 1', 'the picked preset is the configured choice');
+  assert.equal(store.graip_wispUrl, best.url, 'and it is the active endpoint');
+
+  const other = loadWisp({ outcomes });
+  await other.W.findBestServer({ source: 'auto', timeoutMs: 500, maxWaitMs: 2000 });
+  assert.equal(other.store.graip_wispUrlSelected, undefined, 'an automatic pick does not change the saved choice');
 });

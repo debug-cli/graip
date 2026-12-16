@@ -117,8 +117,10 @@ class FakeNode {
     node.parentNode = this;
     return node;
   }
-  append(...nodes) { nodes.forEach((n) => { this.children.push(this._adopt(n)); }); }
-  prepend(...nodes) { this.children.unshift(...nodes.map((n) => this._adopt(n))); }
+  // CR9-30: adopt first, then touch the child list. Adopting a node that is already a child
+  // replaces this.children, so reading the array before adoption would push into a stale list.
+  append(...nodes) { nodes.forEach((n) => { const adopted = this._adopt(n); this.children.push(adopted); }); }
+  prepend(...nodes) { const adopted = nodes.map((n) => this._adopt(n)); this.children.unshift(...adopted); }
   replaceChildren(...nodes) { this.children.forEach((c) => { c.parentNode = null; }); this.children = []; this.append(...nodes); }
   insertBefore(node, ref) {
     const adopted = this._adopt(node);
@@ -141,13 +143,18 @@ class FakeNode {
   contains(node) { let n = node; while (n) { if (n === this) return true; n = n.parentNode; } return false; }
   addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
   removeEventListener(type, fn) { this.listeners[type] = (this.listeners[type] || []).filter((f) => f !== fn); }
-  dispatchEvent(event) { (this.listeners[event.type] || []).slice().forEach((f) => f.call(this, event)); return true; }
+  // Like a browser: the on<type> property runs first, then the listeners added with addEventListener.
+  dispatchEvent(event) {
+    const handler = this['on' + event.type];
+    if (typeof handler === 'function') handler.call(this, event);
+    (this.listeners[event.type] || []).slice().forEach((f) => f.call(this, event));
+    return true;
+  }
   focus() { this.doc.activeElement = this; }
   blur() {}
   click() {
     const event = { type: 'click', target: this, preventDefault() {}, stopPropagation() {} };
     if (this.attrs.disabled !== undefined || this.disabled) return;
-    if (this.onclick) this.onclick(event);
     this.dispatchEvent(event);
   }
   select() {}

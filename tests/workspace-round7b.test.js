@@ -53,10 +53,20 @@ test('CR-06: a running timer keeps running when Home rebuilds the tiles', () => 
   const cal = within(dialog, (n) => n.tagName === 'INPUT' && n.attrs.type === 'checkbox')
     .find((cb) => cb.attrs['aria-label'] === 'Calendar');
   assert.ok(cal, 'the Calendar tile checkbox is in the editor');
-  cal.checked = false;
-  cal.onchange();
+  // R10-37: five seconds pass while the editor is open, so the rebuilt clock must show them.
+  const realNow = Date.now;
+  try {
+    Date.now = () => realNow() + 5000;
+    cal.checked = false;
+    cal.onchange();
+  } finally {
+    Date.now = realNow;
+  }
   const pauseAfter = findAllWhere(doc, (n) => n.tagName === 'BUTTON' && n.textContent === 'Pause');
   assert.equal(pauseAfter.length, 1, 'the rebuilt timer still shows the running clock');
+  const readout = findAllWhere(doc, (n) => n.attrs && n.attrs.class === 'ws-timer-out')[0];
+  assert.ok(readout, 'the rebuilt timer has its readout');
+  assert.ok(Number(readout.textContent.split(':')[1]) >= 4, `the rebuilt clock advanced (shows ${readout.textContent})`);
 });
 
 test('CR-04: switching the top-centre pill in the Home tiles editor shows or hides it at once', () => {

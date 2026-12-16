@@ -216,10 +216,10 @@ test('CR-29: the password startup failure is logged as a fixed warning, with no 
   };
   const context = { document: doc, console, window: {} };
   context.window.document = doc;
-  context.window.GraipLog = { warn: (scope, message) => warnings.push([scope, message]) };
+  context.window.GraipLog = { warn: (...args) => warnings.push(args) };
   context.window.navigator = {};
   context.window.crypto = undefined;   // no random source: the startup password cannot be made
   vm.createContext(context);
   assert.doesNotThrow(() => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'tools.js'), 'utf8'), context));
-  assert.deepEqual(warnings.map((w) => [w[0], w[1]]), [['tools', 'password not ready at startup']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(warnings)), [['tools', 'password not ready at startup']], 'the whole call is one scope and one message');
 });

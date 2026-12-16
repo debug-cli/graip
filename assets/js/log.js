@@ -57,6 +57,7 @@
         // the instance (the sender's id) keeps the merge key unique.
         if (!isFrameWindow()) {
           if (event.data.from === state.instanceId) return;
+          if (!shouldRecord(event.data.entry.level)) return;
           try {
             const entry = Object.assign({}, event.data.entry, { instance: event.data.from });
             state.entries.push(entry);
@@ -324,10 +325,18 @@
    * @param {unknown} [data]
    * @returns {object|null} the stored entry, or null when filtered out
    */
+  // CR9-08: adopt the newest clear generation stored by any window before stamping, so an idle
+  // window's new entries are not cut by a clear that happened elsewhere.
+  function adoptStoredGeneration() {
+    const stored = readBuffer();
+    if (stored && typeof stored.clearGen === "number" && stored.clearGen > state.gen) state.gen = stored.clearGen;
+  }
+
   function log(level, category, message, data) {
     try {
       const safeLevel = LEVELS[level] ? level : "info";
       if (!shouldRecord(safeLevel)) return null;
+      adoptStoredGeneration();
 
       const entry = {
         seq: ++state.seq,

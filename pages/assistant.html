@@ -156,6 +156,8 @@
         :root { --assist-col: min(860px, calc(100vw - 48px)); }
         .assist-bar { width: var(--assist-col); box-sizing: border-box; display: flex; align-items: center; gap: 8px; }
         .assist-bar input { flex: 1 1 auto; width: auto; min-width: 0; }
+        /* R10-03/04/05 notice: says why a send or a new chat was refused. Sits above the input bar. */
+        .assist-note { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); width: var(--assist-col); box-sizing: border-box; margin: 0; font-size: 13px; text-align: center; color: var(--text); min-height: 1em; }
         .messages-container {
             height: 80vh;
             bottom: 90px;
@@ -374,6 +376,8 @@
             <i class="ri-corner-down-left-line"></i>
         </button>
     </div>
+
+    <p id="assist-note" class="assist-note" role="status" aria-live="polite" data-log-private></p>
 
     <div class="messages-container" data-log-private>
     </div>
@@ -730,7 +734,7 @@
         }
 
         newBtn.addEventListener("click", () => {
-            chats.newChat();
+            if (!chats.newChat()) notice(refusalText(chats.refusal(), false));
             renderActive();
             if (showArchived) setView(false); else renderList();
             setPanel(false);
@@ -742,13 +746,32 @@
             if (event.key === "Escape" && panelOpen()) setPanel(false);
         });
 
-        async function askAi(prompt, type) {
-            const chatId = chats.send(prompt, type);
-            if (!chatId) return;
+        const noteEl = document.getElementById("assist-note");
+        function notice(text) { if (noteEl) noteEl.textContent = text || ""; }
+        // Plain words for each refusal. The typed text stays in the input when it is kept.
+        function refusalText(reason, keptText) {
+            const kept = keptText ? " Your text is still in the box." : "";
+            if (reason === "limit") return "This device has reached the 200-chat limit, so a new chat cannot be started.";
+            if (reason === "full") return "This chat has reached its message limit. Start a new chat to keep going." + kept;
+            if (reason === "size") return "This chat is too large to save. Start a new chat to keep going." + kept;
+            return "Your message could not be sent." + kept;
+        }
+
+        // Returns false when the store refuses the prompt, so the caller keeps what was typed.
+        // The stored prompt and the request use the same normalised text (CR9-28).
+        function askAi(prompt, type) {
+            const text = chats.normalize(prompt);
+            const chatId = chats.send(text, type);
+            if (!chatId) { notice(refusalText(chats.refusal(), true)); return false; }
+            notice("");
             renderActive();
             renderList();
+            runAsk(chatId, text, type);
+            return true;
+        }
 
-            const text = encodeURIComponent(prompt.trim());
+        async function runAsk(chatId, text, type) {
+            const query = encodeURIComponent(text);
             const endpoint = type === "text" ? "https://text.pollinations.ai/" : "https://image.pollinations.ai/prompt/";
 
             const div = document.createElement("div");
@@ -762,13 +785,13 @@
             let reply = { role: "ai", kind: "text", text: "Error: There was a problem with the AI." };
             let streamed = false;
             try {
-                const res = await fetch(endpoint + text);
+                const res = await fetch(endpoint + query);
                 if (res.ok) {
                     if (type === "text") {
                         reply = { role: "ai", kind: "text", text: await res.text() };
                         streamed = true;
                     } else {
-                        reply = { role: "ai", kind: "image", src: endpoint + text, text: prompt.trim() };
+                        reply = { role: "ai", kind: "image", src: endpoint + query, text: text };
                     }
                 }
             } catch (_) {
@@ -805,10 +828,8 @@
         let responseType = "text";
 
         function sendMessage() {
-            if (input.value.trim()) {
-                askAi(input.value, responseType);
-                input.value = "";
-            }
+            // The text is cleared only once the store has taken it (CR9-29).
+            if (input.value.trim() && askAi(input.value, responseType)) input.value = "";
         }
 
         input.addEventListener("keydown", e => {

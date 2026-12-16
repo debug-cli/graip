@@ -89,9 +89,13 @@ test('M5-3: removing a bookmark matches by identity, so a stale list cannot dele
   });
   const tab = loadShell({ setup: shellSetup, storage });
   tab.ctx.GraipWorkspace.bookmarks();
+  // The list on screen is now stale: another window added a bookmark after it was drawn.
+  const later = JSON.parse(storage.getItem('graip_workspace'));
+  later.bookmarks.push({ name: 'Three', url: 'https://three.test/' });
+  storage.setItem('graip_workspace', JSON.stringify(later));
   findAllWhere(tab.doc, (n) => n.tagName === 'BUTTON' && n.textContent === 'Remove')[0].click();
   const urls = JSON.parse(storage.getItem('graip_workspace')).bookmarks.map((b) => b.url);
-  assert.deepEqual(urls, ['https://two.test/']);
+  assert.deepEqual(urls, ['https://two.test/', 'https://three.test/'], 'Remove works on the stored list, not the stale one');
 });
 
 // O1-24: every page the command palette offers opens that page (not a neighbour).

@@ -110,7 +110,9 @@ html:not(.ws-glass) .settings-container,html:not(.ws-glass) .ws-widget,html:not(
     .ws-dialog .ws-close { top:12px; right:12px; }
     .ws-field { min-width:0; }
     .ws-field > span { overflow-wrap:anywhere; }
-    .toast-container { bottom:calc(80px + env(safe-area-inset-bottom,0px)) !important; right:16px !important; left:16px !important; width:auto !important; }
+    /* Q10-01: compact notices at the top right, clear of the dock and the Settings panel; they stack. */
+    .toast-container { top:16px !important; bottom:auto !important; left:auto !important; right:16px !important; width:min(340px, calc(100vw - 32px)) !important; height:auto !important; display:flex; flex-direction:column; gap:8px; }
+    .toast-container .toast { position:relative; top:auto; bottom:auto; width:100%; }
     .ws-widget form button { min-width:44px; }
     .ws-settings .ws-row > span { flex-basis:100%; }
     #ws-pill { top:8px; }
@@ -255,8 +257,8 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
   #ws-home .ws-widget[data-tile=clock], #ws-home .ws-widget[data-tile=todo], #ws-home .ws-widget[data-tile=notes],
   #ws-home .ws-widget[data-tile=calc], #ws-home .ws-widget[data-tile=timer], #ws-home .ws-widget[data-tile=calendar] { height:150px !important; overflow:auto; }
   #ws-games { padding-top:10px; }
-  .toast-container { top:16px !important; bottom:auto !important; }
-  .toast-container .toast { top:0; bottom:auto; }
+  .toast-container { top:16px !important; bottom:auto !important; height:auto !important; display:flex; flex-direction:column; gap:8px; }
+  .toast-container .toast { position:relative; top:auto; bottom:auto; }
 }
 
 /* R7-09: short landscape windows (about 952x427). The sidebar and the hero shrink

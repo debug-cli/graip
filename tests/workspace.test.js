@@ -249,7 +249,7 @@ test('m12-9: Custom cloak profile is last and dropdown preview uses saved title'
   assert.ok(dd.includes('localStorage.getItem("graip_cloakTitle") || preset.title'));
 });
 test('m12-11: shell cache advanced with the added assets',()=>{
-  assert.ok(read('sw.js').includes('const SHELL_CACHE = "graip-shell-v19";'));
+  assert.ok(read('sw.js').includes('const SHELL_CACHE = "graip-shell-v20";'));
 });
 test('m12-13: sub-pages create the Google Fonts link for non-bundled fonts',()=>{
   const js=read('assets/js/colors.js');
@@ -395,7 +395,7 @@ test('m3-8: MutationObserver is scoped to the relevant containers',()=>{
 });
 test('m3-9: AGENTS.md cache table matches SHELL_CACHE',()=>{
   const agents=read('AGENTS.md');
-  assert.ok(agents.includes('graip-shell-v19'));
+  assert.ok(agents.includes('graip-shell-v20'));
   assert.ok(!agents.includes('graip-shell-v12'));
 });
 test('m3-12: browser toolbar stays above Home content for the bookmark star',()=>{
@@ -508,7 +508,7 @@ test('m4-3: nav() passes through http(s) URLs unchanged',()=>{
 });
 test('m4-4: newtab uses parent.nav before direct navigation',()=>{
   const html=read('newtab.html');
-  assert.ok(html.includes('parent.nav(query)'));
+  assert.ok(html.includes('parent.nav(query, ownTabId())'));
 });
 test('m4-5: sleep loop skips empty-URL tabs',()=>{
   const js=read('assets/js/browserfunctions.js');
@@ -682,7 +682,7 @@ test('n5-2: protocol-relative // targets are rejected',()=>{
 });
 test('n5-5: newtab has no unreachable duplicate parent.nav block',()=>{
   const html=read('newtab.html');
-  const count=(html.match(/parent\.nav\(query\)/g)||[]).length;
+  const count=html.split('parent.nav(query, ownTabId())').length-1;
   assert.equal(count,1,'exactly one parent.nav call');
 });
 test('n5-8: SW log is gated to top window',()=>{

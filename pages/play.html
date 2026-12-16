@@ -405,9 +405,19 @@
             setTimeout(() => {
                 overlayNotice.style.opacity = 0
             }, 3000)
+            // CR9-26: focus goes back to what had it when the overlay opened, so keyboard users are not left
+            // on a control that just hid (the hide button, or the game frame after Alt+G).
+            let overlayReturnFocus = null
             const setOverlayVisible = visible => {
+                const wasVisible = overlay.classList.contains("active")
+                if (visible && !wasVisible) overlayReturnFocus = document.activeElement
                 overlay.classList.toggle("active", visible)
                 overlay.setAttribute("aria-hidden", String(!visible))
+                if (!visible && wasVisible && overlayReturnFocus) {
+                    const back = overlayReturnFocus
+                    overlayReturnFocus = null
+                    if (back.isConnected && typeof back.focus === "function") back.focus()
+                }
             }
             const toggleOverlay = () => setOverlayVisible(!overlay.classList.contains("active"))
             // Touch users have no Alt+G or Escape, so the overlay gets its own visible hide control.

@@ -262,7 +262,17 @@
       sheet.style.opacity = '';
       body.style.opacity = '';
       scrim.style.opacity = '';
-      if (item.homeAnchor && item.homeAnchor.parentNode) item.node.hidden = true;
+      // R10-20: a widget whose Home was rebuilt is obsolete, so it is disconnected, not kept hidden.
+      if (item.node.parentNode === body) {
+        if (item.homeAnchor && item.homeAnchor.parentNode) {
+          item.homeAnchor.parentNode.insertBefore(item.node, item.homeAnchor.nextSibling);
+          item.node.hidden = true;
+        } else {
+          item.node.remove();
+        }
+      }
+      // R10-19: the history entry belongs to the sheet that was open; a new one starts unclaimed.
+      pushed = false;
       current = null;
       busy = false;
       setInert(false);

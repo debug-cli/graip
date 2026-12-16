@@ -774,7 +774,7 @@ const browserSource = read("assets/js/browserfunctions.js");
 
 function loadBrowserHelpers(sessionSeed) {
   const start = browserSource.indexOf("const TAB_STORAGE_PREFIX");
-  const end = browserSource.indexOf("function nav(i) {");
+  const end = browserSource.indexOf("function tabForNav(tabId) {");
   const omniboxStart = browserSource.indexOf("function resolveOmniboxInput");
   const omniboxEnd = browserSource.indexOf("function b() {", omniboxStart);
 

@@ -197,7 +197,7 @@
     dictionaryState = "unavailable";
     if (root.GraipLog && typeof root.GraipLog.warn === "function") root.GraipLog.warn("games", "daily word list unavailable");
     logic.setAllowedGuesses([]);
-    message.textContent = "Guess list unavailable. Saved guesses were kept; only built-in answers can be submitted.";
+    if (!completed) message.textContent = "Guess list unavailable. Saved guesses were kept; only built-in answers can be submitted.";
   }
   if (typeof root.fetch !== "function") dictionaryFailed();
   else root.fetch("/assets/json/daily-word-allowed.txt", { cache: "force-cache" })

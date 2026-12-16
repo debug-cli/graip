@@ -803,6 +803,14 @@
    * @param {{ concurrency?: number, timeoutMs?: number, maxWaitMs?: number, source?: string }} [options]
    * @returns {Promise<{ok:boolean,url:string,ms:number}|null>}
    */
+  function persistChoice(url) {
+    const preset = presetForUrl(url);
+    const local = localPreset();
+    if (preset) write(KEYS.preset, preset.id);
+    else if (local && local.url === url) write(KEYS.preset, local.id);
+    else { write(KEYS.custom, url); write(KEYS.preset, "Custom"); }
+  }
+
   async function findBestServer(options) {
     const opts = options || {};
     const candidates = candidateList({});
@@ -822,6 +830,8 @@
     write(KEYS.active, best.url);
     write(KEYS.verifiedAt, String(Date.now()));
     write(KEYS.fallback, "");
+    // R10-21: a server the user picked with the button is their choice, as if picked in Settings.
+    if (opts.source === "button") persistChoice(best.url);
     state.verified = best;
     logEvent("info", "best server chosen", {
       source: opts.source || "unknown",

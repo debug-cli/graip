@@ -1895,7 +1895,6 @@ window.graipStartFog && window.graipStartFog()
                 if (animationId) cancelAnimationFrame(animationId)
                 if (mouseMoveHandler) window.removeEventListener("mousemove", mouseMoveHandler)
                 if (messageHandler) window.removeEventListener("message", messageHandler)
-                if (hideInterval) clearInterval(hideInterval)
                 localStorage.setItem("graip_customCursor", "no")
                 showToast("success", "Custom cursor is now off!", "fas fa-check-circle")
             }

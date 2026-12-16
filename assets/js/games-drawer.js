@@ -323,9 +323,9 @@
       const candidates = currentGames().filter(({ tile }) => !tile.hidden);
       if (!candidates.length) return;
       const picked = candidates[Math.floor(Math.random() * candidates.length)];
-      rememberRecent(picked.key);
       logAction("play random game");
       picked.tile.click();
+      rememberRecent(picked.key);
     });
     controls.append(tabGroup, random);
     gamesRoot.insertBefore(controls, container);
@@ -397,12 +397,13 @@
       activeQuery = input.value;
       refresh();
     });
+    // R10-18: recorded in the bubble phase, after the tile has started its launch.
     document.addEventListener("click", (event) => {
       const tile = event.target.closest && event.target.closest(".games-container .game-launch-card");
       if (tile && !event.target.closest(".game-favorite-toggle")) {
         rememberRecent(gameKey(tile));
       }
-    }, true);
+    }, false);
     observeContainer();
     seedTiles();
     return true;
