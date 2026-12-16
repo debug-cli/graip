@@ -300,6 +300,12 @@
     </div>
     <script src="/homework/english.bundle.js"></script>
     <script src="/assets/js/proxy-errors.js"></script>
+    <script src="/assets/js/workspace-core.js"></script>
+    <link rel="stylesheet" href="/assets/css/workspace.css">
+    <script>
+        // O1-14: inside the VM browser only the centered loading line shows (no top-bar line).
+        if (new URLSearchParams(location.search).get("vm") === "1") document.documentElement.classList.add("vm-browser")
+    </script>
     <script src="/assets/js/browserfunctions.js"></script>
     <script defer>
         function rSearch(input) {
@@ -308,7 +314,7 @@
             let url = (input || "").trim();
             if (!url) return;
             if (!url.includes(".") || url.includes(" ")) {
-                url = searchE + encodeURIComponent(url);
+                url = window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(url, localStorage.getItem("graip_searchEngine") || "Google", window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : (searchE || "https://google.com/search?q=") + encodeURIComponent(url);
             } else {
                 if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     url = "https://" + url;

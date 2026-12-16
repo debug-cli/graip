@@ -120,9 +120,6 @@ second).
 ├── LICENSE                              AGPL-3.0
 ├── .gitignore                   41
 ├── docs/
-│   ├── research/
-│   │   └── public-wisp-servers-technical-data.md
-│   │                                        user-supplied Wisp source; candidates are unverified
 │   └── superpowers/plans/
 │       └── 2026-10-03-curl-60-wisp-scramjet-diagnosis.md
 │                                            historical investigation plan (curl 60 / Wisp)
@@ -319,7 +316,7 @@ without limit.
 | `MAX_DATA_CHARS` | 2000 | Truncation for `message` and serialized `data` |
 | `LEVELS` | debug 10, info 20, warn 30, error 40 | Verbose off keeps ≥ warn |
 | `VERSION` | `1` | Debug-log export format version; not the Graip app version |
-| `APP_VERSION` | `v2.1.0 "juice"` | Current release, included in JSON and text exports |
+| `APP_VERSION` | `v3 'roots'` | Current release, included in JSON and text exports |
 | `KEYS.verbose` / `KEYS.buffer` | `graip_verboseLogs` / `graip_debugLog` | The two keys this file actually touches |
 | `KEYS.maxEntries` | `graip_debugMaxEntries` | **Declared but never used.** `MEMORY_LIMIT`/`STORAGE_LIMIT` are the real caps; `settings-io.js` lists the key in `IGNORED` so it can never be imported |
 
@@ -394,10 +391,9 @@ Storage owned: `decoy`, `graip_cloakProfile`, `graip_cloakTitle`, `graip_cloakIc
 
 Endpoint catalogue, protocol probe, failover, transport configuration, error classification.
 
-- `PRESETS`: **35** selectable endpoint candidates. Examples: `Mercury wss://wisp.mercurywork.shop/`,
-  `Anura 1 wss://anura.pro/`, `Phantom wss://phantom.lol/wisp/`, RHW, Radius and five candidates
-  from the user-supplied research note: Wisp Network, WebMC, Crllect Proxy, Crllect Backend and Val Town.
-  Those five were not live-probed here and are not guaranteed available. Plus `localPreset()`, which
+- `PRESETS`: **105** selectable endpoint candidates. The first 76 answered the strict Wisp v1 handshake on
+  2026-12-14 (Mercury first and the default), then 29 that did not answer from the test host sit last. Examples:
+  `Mercury wss://wisp.mercurywork.shop/`, `Anura 1 wss://anura.pro/`, `Phantom wss://phantom.lol/wisp/`, Radius. Plus `localPreset()`, which
   offers `${ws(s)}://${location.host}/wisp/` when a deployment runs its own server.
 - `normalizeWispUrl(raw)`: adds the scheme if missing, forces a trailing `/`, rejects anything that is
   not `ws(s)://host/path/`. A URL without the trailing slash is not Wisp.
@@ -556,7 +552,7 @@ picker and shows `chosen → fallback` while a failover is live.
 | `settings.js` | 216 | Legacy: `setTabTitle/setTabIcon/applyTheme/settingsNav/setWispStatus/setWispServer/setCustomWispServer/testWispServer/cloakMe`. Loaded by 96 store pages, so **every lookup is optional** (`tests/page-bootstrap.test.js` enforces it) |
 | `colors.js` | 12 | Applies `graip_theme` to `#css-theme-link` before paint; must tolerate a missing link (`404.html` regressed this once) |
 | `t.js` | 146 | `showToast(type, message, icon)`; creates `.toast-container` if absent, pauses timers on hover, stacks toasts |
-| `cursor.js` | 115 | ZXS cursor; `cursor()` starts it, disabling removes `#cursor-style-zxs`/`#cursor-thank-you-zxs` and all listeners |
+| `cursor.js` | 115 | Assistant orb (`#cursor-thank-you-zxs`); `cursor()` starts it on the phone tier (≤640px) only. It rests visible at the centre, follows touch and mouse, and does not fade. Reduced Motion or `graip_customCursor` = `no` keeps it off. Disabling removes `#cursor-style-zxs`/`#cursor-thank-you-zxs` and all listeners |
 | `assets/splashes/splash.js` | — | Fetches a UTF-8 line-based phrase list, picks one at random, and safely renders optional Markdown links |
 | `assets/splashes/splashes.txt` | 80 lines | Editable splash phrases, one per line; this is the copy source of truth |
 | `vm.js` | 118 | Legacy Hyperbeam launcher with `graip_vm_cooldown` (20 min); every lookup optional, no-ops on today's pages |
@@ -603,13 +599,17 @@ Never write a `cherri_*` key.
 | `graip_theme` | `midnight`, `void`, `ocean`, `forest`, `ember`, `dunes`, `lavendar`, `coral`, `golden`, `lime`, `magenta`, `neon`, `royal blue`, `sea`, `violet`, `mint`, `default` | `dropdown.js`, `settings.js` | `colors.js`, `settings.js`, `dropdown.js`, `index.html` | ✅ |
 | `graip_reduceMotion` | `yes`/`no` | `index.html` (`updateReducedMotion`) | `index.html`, `styles/index.css`, `assets/js/cursor.js` | ✅ |
 | `graip_particlesOn` | `yes`/`no` | `index.html` (`updatePJS`) | `index.html` | ✅ |
-| `graip_customCursor` | `yes`/`no` | `index.html` (`updateCur`) | `cursor.js`, `index.html` | ✅ |
+| `graip_customCursor` | `yes`/`no` | `index.html` (`updateCur`); also forced to `no` by Reduced Motion (`updateReducedMotion` and the boot script, which never restores it) | `cursor.js`, `index.html` | ✅ |
+| `graip_liquidPreset` | `low`/`balanced`/`high`/`custom` (`low` is the static style: no backdrop-filter or SVG filter, so blur and refraction sliders are off) | `assets/js/liquid-glass.js` (`setTuning`), `workspace.js` (Liquid Glass preset select) | `liquid-glass.js`, `workspace.js` | ✅ |
+| `graip_liquidTransparency` | whole number 0–100 (higher is clearer; lower adds tint, presets sit at 85–90) | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |
+| `graip_liquidBlur` | whole number 0–40, in px | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |
+| `graip_liquidRefraction` | whole number 0–100 (displacement strength; Chromium only) | `liquid-glass.js` (`setTuning`), `workspace.js` slider | `liquid-glass.js` | ✅ |
 | `graip_useOverlay` | `yes`/`no` | `index.html` | `index.html` | ✅ |
 | `graip_confirmLeave` | `yes`/`no` | `index.html` | both `beforeunload` handlers | ✅ |
 | `graip_backend` | `scramjet`/`ultraviolet` (lowercase) | `dropdown.js` | `browserfunctions.js` | ✅ |
 | `graip_searchEngine` | `Google`, `DuckDuckGo`, `Brave`, `Qwant`, `Bing`, `Startpage` | `dropdown.js` | `browserfunctions.js`, `index.html`, `404.html` | ✅ |
 | `graip_gameStore` | `Classplay`/`GN-Math` | `dropdown.js` | `index.html` | ✅ |
-| `graip_wispUrlSelected` | preset id, `Custom`, `Local` | `dropdown.js`, `wisp.js` | `wisp.js`, `dropdown.js` | ✅ |
+| `graip_wispUrlSelected` | preset id, `Custom`, `Local`, `Auto` (R8-05: probe every server on each load and use the fastest) | `dropdown.js`, `wisp.js` | `wisp.js`, `dropdown.js` | ✅ |
 | `graip_wispUrlCustom` | `wss://…/` | `wisp.js` | `wisp.js`, `index.html` | ✅ |
 | `graip_wispUrl` | active endpoint (may be a fallback) | `wisp.js` | `wisp.js` | ❌ runtime |
 | `graip_wispUrlFallback` | endpoint that answered | `wisp.js` | `wisp.js`, `index.html` | ❌ runtime |
@@ -626,6 +626,8 @@ Never write a `cherri_*` key.
 | `graip_panicShowDecoy` | `yes`/`no` | `debug-panel.js` | `cloak.js` | ✅ |
 | `graip_autoAB` | `yes`/`no` (anything else = off) | `index.html` | `cloak.js` | ✅ |
 | `graip_verboseLogs` | `on`/`off` (default on) | `log.js` | `log.js` | ✅ |
+| `graip_visits` | JSON `{first, last, n}` epoch ms and count (`workspace-core.js` `welcomeState`). Moved once from `graip:visits` (CR-37) | `workspace-core.js` | `workspace-core.js` | ❌ per-device |
+| `graip_probe` | Write and remove only (storage check). Never persists | `workspace-core.js` | — | ❌ |
 | `graip_debugLog` | JSON array (last 400) | `log.js` | `log.js`, `debug-panel.js` | ❌ use Debug → Export |
 | `graip_debugMaxEntries` | *(never written or read)* | — | — | ❌ |
 | `graip_libraryIssues` | JSON array (last 100) | `index.html`, `debug-panel.js` | `debug-panel.js` | ❌ per-device |
@@ -645,12 +647,13 @@ Never write a `cherri_*` key.
 | `graip_panicReturnState` | JSON `GraipShellState.capture()` snapshot: frame src, drawer, settings panel, display flags, scroll. Deleted by `GraipShellState.resume()` |
 | `graip_abOpened` | Auto-about:blank has run once in this tab |
 | `graip_skipLeaveGuard` | One-shot: a deliberate reload (settings importer) or a panic must not trigger the leave prompt |
+| `graip_welcomeBackShown` | `1` once the "Welcome back" line has shown in this tab (`workspace-core.js` `welcomeState`). Moved once from the old `graip:welcomeBackShown` name (CR-37) |
 
 ### 6.3 Service-worker caches
 
 | Cache | Contents | Invalidation |
 | --- | --- | --- |
-| `graip-shell-v12` | 31 same-origin shell assets (`SHELL_ASSETS`) | Bump `SHELL_CACHE`; `activate` deletes every `graip-shell-*` that does not match |
+| `graip-shell-v20` | same-origin shell assets (`SHELL_ASSETS`) | Bump `SHELL_CACHE`; `activate` deletes every `graip-shell-*` that does not match |
 
 Proxy responses and cross-origin requests are never cached. Range requests bypass the cache entirely.
 
@@ -688,7 +691,7 @@ shell. `importScripts("/assets/js/proxy-errors.js", "/homework/chemistry.sw.js")
 
 | Event | Behaviour |
 | --- | --- |
-| `install` | `skipWaiting()` immediately, then opens `graip-shell-v12` and `cache.add`s every `SHELL_ASSETS` entry individually (one failure must not fail the install) |
+| `install` | `skipWaiting()` immediately, then opens `graip-shell-v20` and `cache.add`s every `SHELL_ASSETS` entry individually (one failure must not fail the install) |
 | `activate` | Deletes stale `graip-shell-*` caches, then `clients.claim()` |
 
 Before this fork, the worker never called `skipWaiting()`, so a fix to this file (or to the blocklist)
@@ -801,13 +804,7 @@ timeout, `libcurl_abort` path).
 - Endpoint URLs must end with `/`. `normalizeWispUrl()` enforces it.
 - Public endpoints are community-run and may vanish: never describe them as official, always keep the
   failover path working, and never write a successful probe back over the user's saved choice.
-- `docs/research/public-wisp-servers-technical-data.md` is a user-supplied source, not a live
-  inventory. Its table mixes plausible WSS candidates with documentation placeholders, `127.0.0.1`,
-  a Val Town username template, and unrelated OpenWISP telemetry APIs. Do not add placeholders or
-  OpenWISP sockets as Wisp routes. The source associates `lunaron.top` with C2 use; it is intentionally
-  omitted pending independent review. The five added candidates (Wisp Network, WebMC, Crllect Proxy,
-  Crllect Backend, Val Town) are not independently live-probed here and must pass the strict runtime
-  handshake before any traffic uses them. Never describe them as confirmed-live or reliable.
+- Wisp routes are maintainer-curated. Never add documentation placeholders, `127.0.0.1` or other loopback addresses, template hosts, or non-Wisp telemetry WebSockets as routes. Every route must pass the strict Wisp v1 handshake check before any traffic uses it, and never describe a route as confirmed-live or reliable.
 
 ---
 
@@ -851,7 +848,7 @@ a JSON string. `MAX_BYTES` = 64 KiB.
 
 | Group | Keys | Type |
 | --- | --- | --- |
-| appearance | `graip_theme`, `graip_reduceMotion`, `graip_particlesOn`, `graip_customCursor` | token, bool, bool, bool |
+| appearance | `graip_theme`, `graip_reduceMotion`, `graip_particlesOn`, `graip_customCursor`, `graip_liquidPreset`, `graip_liquidTransparency`, `graip_liquidBlur`, `graip_liquidRefraction` | token, bool, bool, bool, enum, range, range, range |
 | proxy | `graip_wispUrlSelected`, `graip_wispUrlCustom`, `graip_backend`, `graip_searchEngine` | label, wisp (optional), token, token |
 | cloaking | `decoy`, `graip_cloakTitle`, `graip_cloakIcon`, `graip_cloakProfile`, `graip_panicEnabled`, `graip_panicKey`, `graip_panicTarget`, `graip_panicTargetUrl`, `graip_panicOpenIn`, `graip_panicShowDecoy`, `graip_autoAB` | label, text, url, label, bool, key, label, url, enum, bool, bool |
 | gaming | `graip_gameStore`, `graip_useOverlay`, `graip_confirmLeave` | token, bool, bool |
@@ -1391,18 +1388,18 @@ asserts the key.
 Kept for context; the authoritative list is `README.md` → FORK NOTICE.
 
 - Rebranded Cherri → graip (display text, storage keys, globals, titles); default theme `midnight`.
-- Wisp handling: strict Wisp v1 frame probing, 35 selectable candidates, pooled failover that never
-  overwrites the user's choice, `chosen → fallback` labelling. Five user-supplied candidates are
+- Wisp handling: strict Wisp v1 frame probing, 100+ selectable candidates, pooled failover that never
+  overwrites the user's choice, `chosen → fallback` labelling. Candidates are
   unverified until a runtime handshake succeeds.
 - TLS failures classified and retried (curl 7/35/60) with explanations; verification stays on.
 - libcurl.js 0.7.5 + libcurl-transport 2.0.6, with a load timeout and `libcurl_abort` handling.
 - Panic key + blackout decoy page (`panic.html`), cloak profiles, auto-`about:blank`.
 - Panic return point: the decoy reopens graip at the exact URL, page, drawer and settings panel the
   user left, instead of falling through to `/start.html` via `history.back()`.
-- Current release stamp `v2.1.0 "juice"`: `<graipattr version="s2.1.0">` in `index.html` drives
+- Current release stamp `v3 'roots'`: `<graipattr version="s3.0.0">` in `index.html` drives
   the update toast; the Settings footer/Updates panel and `GraipLog.snapshot().appVersion` show
-  `v2.1.0 "juice"`; the shell cache is `graip-shell-v12`. The previous v2.0.0 release was
-  introduced on 2026-10-26.
+  `v3 'roots'`; the shell cache is `graip-shell-v20`. The previous v2.1.0 "juice" release was
+  introduced on 2026-11-01.
 - Exportable debug log (verbose on by default) and Debug/Backup settings panels.
 - Tab sessions restored after reload; omnibox shortcuts and bangs.
 - Mobile layout (desktop unchanged); PWA manifest + offline shell cache; `vercel.json` headers.

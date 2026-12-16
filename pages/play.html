@@ -13,6 +13,9 @@
     <script src="/assets/js/lib/particles.js"></script>
     <script src="/assets/js/colors.js"></script>
     <link rel="stylesheet" href="/assets/css/overlay.css">
+    <link rel="stylesheet" href="/assets/css/game-bubble.css">
+    <link rel="stylesheet" href="/assets/css/liquid-glass.css">
+    <script src="/assets/js/workspace-core.js"></script>
     <script src="/assets/js/log.js"></script>
     <script src="/assets/js/cloak.js"></script>
     <link rel="stylesheet" href="/assets/css/mobile.css">
@@ -237,6 +240,7 @@
             </button>
         </div>
         <div class="overlay-widget-toolbar" role="toolbar" aria-label="Game overlay widgets">
+            <button type="button" class="overlay-widget-toggle" id="overlay-hide" aria-label="Hide the game overlay" title="Hide overlay"><i class="ri-eye-off-line" aria-hidden="true"></i></button>
             <button type="button" class="overlay-widget-toggle is-on" data-widget-target="record-widget" aria-pressed="true" aria-label="Show or hide recording controls" title="Recording controls"><i class="ri-record-circle-line"></i></button>
             <button type="button" class="overlay-widget-toggle" data-widget-target="graip-info" aria-pressed="false" aria-label="Show or hide session information" title="Session information"><i class="ri-information-line"></i></button>
             <button type="button" class="overlay-widget-toggle is-on" data-widget-target="game-controls" aria-pressed="true" aria-label="Show or hide game controls" title="Game controls"><i class="ri-gamepad-line"></i></button>
@@ -303,11 +307,31 @@
         const openedFromGamesMenu = urlParams.get('graipOverlay') === '1';
 
         if (gameurl) {
-            gameframe.src = decodeURIComponent(gameurl);
+            const resolved = window.GraipWorkspaceCore && window.GraipWorkspaceCore.resolvePlayTarget
+              ? window.GraipWorkspaceCore.resolvePlayTarget(window.location.href)
+              : null;
+            if (resolved) {
+              // B5-1: for same-origin targets use path+search+hash so the
+              // frame loads the real URL, not the sentinel origin.
+              const src = resolved.origin === window.location.origin
+                ? resolved.pathname + resolved.search + resolved.hash
+                : resolved.href;
+              gameframe.src = src;
+            } else {
+              // Unsafe launch target: show an error and do not navigate.
+              gameframe.onerror = null;
+              const err = document.createElement('p');
+              err.textContent = 'This game link is not allowed.';
+              err.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text);font-size:18px;';
+              gameframe.parentElement.appendChild(err);
+            }
             gameframe.focus()
             gameframe.onload = () => {
-                const doc = gameframe.contentDocument
-                const head = doc.head
+                // O1-56: a cross-origin game document has no readable head. Guard
+                // every access instead of throwing from the load handler.
+                let doc = null, head = null;
+                try { doc = gameframe.contentDocument; head = doc && doc.head; } catch (_) { return; }
+                if (!doc || !head) return;
 
                 const script = doc.createElement("script");
                 script.textContent = `
@@ -357,6 +381,9 @@
 
         if (useOverlay === "yes" && gameurl && openedFromGamesMenu) {
             initOverlay()
+            // CR-27: the game bubble opens the overlay, so it shows only once the overlay handler is installed.
+            window.GraipOverlayReady = true
+            window.dispatchEvent(new Event("graipOverlayReady"))
         }
 
         function initOverlay() {
@@ -378,11 +405,26 @@
             setTimeout(() => {
                 overlayNotice.style.opacity = 0
             }, 3000)
+            // CR9-26: focus goes back to what had it when the overlay opened, so keyboard users are not left
+            // on a control that just hid (the hide button, or the game frame after Alt+G).
+            let overlayReturnFocus = null
             const setOverlayVisible = visible => {
+                const wasVisible = overlay.classList.contains("active")
+                if (visible && !wasVisible) overlayReturnFocus = document.activeElement
                 overlay.classList.toggle("active", visible)
                 overlay.setAttribute("aria-hidden", String(!visible))
+                if (!visible && wasVisible && overlayReturnFocus) {
+                    const back = overlayReturnFocus
+                    overlayReturnFocus = null
+                    if (back.isConnected && typeof back.focus === "function") back.focus()
+                }
             }
             const toggleOverlay = () => setOverlayVisible(!overlay.classList.contains("active"))
+            // Touch users have no Alt+G or Escape, so the overlay gets its own visible hide control.
+            document.getElementById("overlay-hide").addEventListener("click", () => {
+                setOverlayVisible(false)
+                window.GraipLog && window.GraipLog.action("game-overlay", "overlay hidden")
+            })
             window.addEventListener("message", ev => {
                 if (ev.data && ev.data.type === "alt-g") toggleOverlay()
             })
@@ -444,8 +486,12 @@
             return weather.current_weather.temperature;
         }
 
+        // Weather is decorative: a blocked or offline lookup must not leave an
+        // unhandled promise rejection behind (O1-55).
         getTemp().then(t => {
             document.getElementById("temperature").textContent = Math.trunc((t * 1.8) + 32) + "°F";
+        }).catch(() => {
+            window.GraipLog && window.GraipLog.debug("games", "weather unavailable");
         });
 
         function getOSTime() {
@@ -566,6 +612,9 @@
     <div id="cursor-thank-you-zxs"
         style="position: fixed; top: 0px; left: 0px; width: 16px; height: 16px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 70%, white 30%); pointer-events: none; z-index: 9999; transform: translate(748px, 592px); transition: width 0.15s, height 0.15s, opacity 0.15s; mix-blend-mode: difference; opacity: 0;">
     </div>
+    <button type="button" class="graip-bubble" id="graip-bubble" aria-label="Game menu" aria-haspopup="dialog" hidden><i class="ri-gamepad-line" aria-hidden="true"></i></button>
+    <script src="/assets/js/liquid-glass.js"></script>
+    <script src="/assets/js/game-bubble.js"></script>
     <script src="/assets/js/cursor.js"></script>
 </body>
 

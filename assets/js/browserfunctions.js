@@ -1,4 +1,5 @@
 let aTab = 0;
+let switchedByKeyboard = false;
 let tabCounter = 1;
 let bTabs = [];
 
@@ -44,8 +45,23 @@ if (se === "DuckDuckGo") {
   searchE = "https://startpage.com/search?q=";
 } else if (se === "Qwant") {
   searchE = "https://qwant.com/search?q=";
-} else {
+} else if (se === "Ecosia") {
+  searchE = "https://www.ecosia.org/search?q=";
+} else if (se === "Wikipedia") {
+  searchE = "https://en.wikipedia.org/w/index.php?search=";
+} else if (se === "Brave") {
   searchE = "https://search.brave.com/search?q=";
+} else {
+  // Custom: the template is applied by nav() via GraipWorkspaceCore.search(),
+  // which replaces %s with the encoded query. searchE stays empty so callers
+  // that use searchE directly fall through to the core search path.
+  try {
+    const core = window.GraipWorkspaceCore;
+    const tpl = core && core.parse(localStorage.getItem("graip_workspace")).searchTemplate;
+    searchE = (typeof tpl === "string" && tpl.includes("%s")) ? "" : "https://google.com/search?q=";
+  } catch (_) {
+    searchE = "https://google.com/search?q=";
+  }
 }
 
 /**
@@ -210,6 +226,39 @@ async function scramjetFrameFor(tabId, element) {
 
   return frame;
 }
+
+/**
+ * Title of graip's own 404 page. The static host serves that page when a proxy
+ * URL reaches it before this page's service worker controls the request (the
+ * owner saw this only on the first load of a new tab or site).
+ */
+const GRAIP_NOT_FOUND_TITLE = "404 | graip";
+
+/**
+ * @param {Document | null | undefined} doc the frame's document after load
+ * @returns {boolean} true when the frame shows the static host's 404 page
+ */
+function isUninterceptedNotFound(doc) {
+  return !!doc && doc.title === GRAIP_NOT_FOUND_TITLE;
+}
+
+/**
+ * Waits for the service worker to control this page and the Scramjet controller
+ * to exist, then points the same tab's frame at the same target again.
+ *
+ * @param {number} tabId
+ * @param {HTMLIFrameElement} element the tab's frame
+ * @param {string} target the URL the tab was loading
+ * @returns {Promise<void>}
+ */
+async function retryUninterceptedNavigation(tabId, element, target) {
+  await waitForServiceWorkerControl();
+  const frame = await scramjetFrameFor(tabId, element);
+  frame.go(target);
+}
+
+/** Tabs that already had one automatic retry for a 404 on their first load. */
+const firstLoadRetries = new Set();
 
 /** GraipWisp points a wisp server that answered at whatever transport is in use. */
 const transportTarget = {
@@ -394,6 +443,9 @@ function newTab(initial) {
   const closebtn = tabElement.querySelector(".close-btn");
   closebtn.addEventListener("click", (e) => {
     e.stopPropagation();
+    // O1-40: a tab that is part of a split view offers to close one pane or both.
+    const partnerId = window.GraipTabs && window.GraipTabs.partnerOf ? window.GraipTabs.partnerOf(nTab.id) : null;
+    if (partnerId !== null) { window.GraipTabs.splitMenu(nTab.id, partnerId); return; }
     closeTab(nTab.id);
   });
 
@@ -467,6 +519,8 @@ function restoreTabSession() {
 }
 
 function switchTab(tId) {
+  const previous = bTabs.find(t => t.id === aTab);
+  if (previous && previous.id !== tId) previous.inactiveAt = Date.now();
   aTab = tId;
 
   document.querySelectorAll(".tab").forEach((tab) => {
@@ -479,6 +533,8 @@ function switchTab(tId) {
 
   const cTab = bTabs.find((t) => t.id === tId);
   if (cTab) {
+    cTab.inactiveAt = 0;
+    if (cTab.sleeping) { cTab.sleeping = false; cTab.restoreUrl = cTab.url; }
     const input = document.getElementById("searchbar");
     if (input) input.value = cTab.url;
 
@@ -492,9 +548,11 @@ function switchTab(tId) {
         go(pending, tId);
       }
     }
-    graipLog.a("tab switched", { tabId: tId });
+    graipLog.a("tab switch", { tabId: tId, via: switchedByKeyboard ? 'keyboard' : 'click' });
+  if (cTab && cTab.restoreUrl) graipLog.a('tab woke', { tabId: tId });
   }
   saveTabSession();
+  typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
 }
 
 function closeTab(tId) {
@@ -520,6 +578,7 @@ function closeTab(tId) {
 
   bTabs.splice(tIndex, 1);
   removeTabElements(tId);
+  typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
 
   if (aTab === tId) {
     const newATab = bTabs[Math.max(0, tIndex - 1)];
@@ -532,20 +591,41 @@ function closeTab(tId) {
   saveTabSession();
 }
 
-function nav(i) {
+// R10-02: a newtab passes the id of the tab it sits in, so its search lands in that tab and not in
+// the active one. Without an id, the active tab is used, as before.
+function tabForNav(tabId) {
+  if (tabId === undefined || tabId === null || tabId === "") return bTabs.find((t) => t.id === aTab) || null;
+  return bTabs.find((t) => String(t.id) === String(tabId)) || null;
+}
+
+function nav(i, tabId) {
   if (typeof i !== "string" || !i.trim()) return;
 
   let url = i.trim();
 
+  // m4-3: if the input is already an http(s) URL, pass it through unchanged
+  // before the dot/space search heuristic mangles it.
+  if (/^https?:\/\//i.test(url)) {
+    const cTab = tabForNav(tabId);
+    if (!cTab) return;
+    cTab.history.push(url);
+    cTab.historyIndex++;
+    cTab.url = url;
+    go(url, cTab.id);
+    graipLog.a("tab navigated", { tabId: cTab.id });
+    saveTabSession();
+    return;
+  }
+
   if (!url.includes(".") || url.includes(" ")) {
-    url = searchE + encodeURIComponent(url);
+    url = window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(url, localStorage.getItem("graip_searchEngine") || "Google", window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : searchE + encodeURIComponent(url);
   } else {
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       url = "https://" + url;
     }
   }
 
-  const cTab = bTabs.find((t) => t.id === aTab);
+  const cTab = tabForNav(tabId);
   if (!cTab) return;
 
   cTab.history.push(url);
@@ -554,7 +634,37 @@ function nav(i) {
   cTab.url = url;
   graipLog.a("navigate", { url });
 
-  go(url);
+  go(url, cTab.id);
+}
+
+/**
+ * Keep proxied URLs out of places that outlive the visit.
+ *
+ * Two things leak here:
+ *  - the top-level document's own URL, which the browser shows (and keeps in
+ *    history) when the user later navigates away;
+ *  - the tab strip, which is fine on screen but must not be remembered after a
+ *    panic.
+ *
+ * The address bar inside the app still shows the visited URL (that is the whole
+ * point of an omnibox), but the *document* URL is rewritten to a path-only value
+ * and anything stored is scrubbed by clearBrowserTraces().
+ */
+
+/**
+ * Remove Settings deep-link parameters from the address bar once the shell has
+ * consumed them, so they do not linger in history or get re-applied on reload.
+ */
+function stripSettingsParams() {
+  try {
+    const here = new URL(window.location.href);
+    const keep = new URLSearchParams();
+    if (here.searchParams.get("launch")) keep.set("launch", "1");
+    const query = keep.toString();
+    window.history.replaceState({}, "", here.pathname + (query ? `?${query}` : "") + here.hash);
+  } catch (error) {
+    /* history API can be unavailable in odd embeddings */
+  }
 }
 
 /**
@@ -574,10 +684,17 @@ function scrubDocumentUrl() {
   try {
     const here = new URL(window.location.href);
     if (!here.search) return;
-    // `launch` is the only parameter the page needs to boot with a browser UI;
-    // everything else (?url=, ?site=, ...) is dropped from history.
+    // Retain UI deep links until shell boot has consumed them. Only allowlisted
+    // section names survive; visited destinations (?url=, ?site=, ...) do not.
     const keep = new URLSearchParams();
     if (here.searchParams.get("launch")) keep.set("launch", "1");
+    const sections = ["general", "gaming", "cloaking", "proxy", "info", "debug", "backup", "updates", "workspace"];
+    const settings = here.searchParams.get("settings");
+    if (settings === "1" || sections.includes(settings)) {
+      keep.set("settings", settings);
+      const section = here.searchParams.get("section");
+      if (sections.includes(section)) keep.set("section", section);
+    }
     const query = keep.toString();
     window.history.replaceState({}, "", here.pathname + (query ? `?${query}` : "") + here.hash);
   } catch (error) {
@@ -657,6 +774,8 @@ async function go(target, tabId = aTab) {
     `.viewframe[data-frame-id="${tabId}"]`
   );
   if (!viewframe) return;
+  if (cTab) cTab.loading = true;
+  typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
 
   const ubar = document.getElementById("searchbar");
 
@@ -683,6 +802,9 @@ async function go(target, tabId = aTab) {
       serviceWorkerReady,
       ensureTransport(),
     ]);
+    // The frame's first request is only intercepted by a controlling worker,
+    // so check control again right before navigating (R9-04).
+    await waitForServiceWorkerControl();
   } catch (error) {
     console.error("[graip] proxy transport unavailable:", error);
     setTabError(GraipWisp.describeError(error), tabId);
@@ -691,9 +813,26 @@ async function go(target, tabId = aTab) {
 
   try {
     viewframe.onload = () => {
+      if (cTab) cTab.loading = false;
+      typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
       try {
         const iframeDoc =
           viewframe.contentDocument || viewframe.contentWindow.document;
+
+        // R9-04: a first load that reached the static host's 404 page gets one
+        // retry once the worker controls this page. Only the first load does.
+        if (
+          !isUltravioletBackend() &&
+          isUninterceptedNotFound(iframeDoc) &&
+          !firstLoadRetries.has(tabId)
+        ) {
+          firstLoadRetries.add(tabId);
+          graipLog.w("first load returned a 404, retrying once", { tabId });
+          retryUninterceptedNavigation(tabId, viewframe, target).catch((error) => {
+            setTabError(GraipWisp.describeError(error), tabId);
+          });
+          return;
+        }
 
         // sw.js stamps the page it renders when the proxy server is unreachable,
         // which is how a server that dies mid-session gets noticed
@@ -709,11 +848,13 @@ async function go(target, tabId = aTab) {
         // A real page loaded, so any previous server attempts for this URL are
         // no longer needed.
         recoveryAttempts.delete(tabId);
+        firstLoadRetries.delete(tabId);
 
         const title = iframeDoc.title || new URL(cTab.url).hostname;
 
         cTab.title = title;
         setTabTitle(tabId, title);
+        typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refreshLabel && window.GraipTabs.refreshLabel();
         saveTabSession();
 
         updateUrlFromIframe(viewframe, tabId);
@@ -724,6 +865,8 @@ async function go(target, tabId = aTab) {
           const titleEl = tabEl.querySelector("span");
           if (titleEl) titleEl.textContent = new URL(cTab.url).hostname;
         }
+        cTab.title = new URL(cTab.url).hostname;
+        typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refreshLabel && window.GraipTabs.refreshLabel();
 
         updateUrlFromIframe(viewframe, tabId);
       }
@@ -762,6 +905,9 @@ async function go(target, tabId = aTab) {
  * @param {string} message
  */
 function setTabError(message, tabId = aTab) {
+  const failedTab = bTabs.find(t => t.id === tabId);
+  if (failedTab) failedTab.loading = false;
+  typeof window !== "undefined" && window.GraipTabs && window.GraipTabs.refresh();
   const tabEl = document.querySelector(`.tab[data-tab-id="${tabId}"]`);
   if (tabEl) {
     const titleEl = tabEl.querySelector("span");
@@ -1014,6 +1160,8 @@ function resolveOmniboxInput(raw) {
     Startpage: "https://www.startpage.com/sp/search?query=",
     Qwant: "https://www.qwant.com/?q=",
     Brave: "https://search.brave.com/search?q=",
+    Ecosia: "https://www.ecosia.org/search?q=",
+    Wikipedia: "https://en.wikipedia.org/w/index.php?search=",
   };
 
   const looksLikeUrl =
@@ -1026,7 +1174,7 @@ function resolveOmniboxInput(raw) {
     return /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : "https://" + input;
   }
 
-  return (searchUrls[configured] || searchUrls.Google) + encodeURIComponent(input);
+  return window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(input, configured, window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : (searchUrls[configured] || searchUrls.Google) + encodeURIComponent(input);
 }
 
 /**
@@ -1043,11 +1191,12 @@ function installOmniboxInput() {
     if (event.key !== "Enter") return;
     const value = input.value.trim();
     if (!value) return;
-    if (!/^(![a-z]+\s)/i.test(value) && !value.startsWith("!")) {
-      // no bang: leave the page's own handler in charge
-      return;
-    }
-    event.stopPropagation();
+
+    // Pages with their own rSearch handler keep their new-tab behaviour; the
+    // shell's capture is only needed for the bang/search path they lack.
+    if (typeof window.rSearch === "function" && document.querySelector(".settings-container") === null && !value.startsWith("!")) return;
+
+    event.stopImmediatePropagation();
     event.preventDefault();
     const target = resolveOmniboxInput(value);
     const cTab = bTabs.find((t) => t.id === aTab);
@@ -1112,6 +1261,7 @@ function full() {
 }
 
 function hideBrowser() {
+  if (typeof window !== "undefined" && window.GraipTabs) window.GraipTabs.exitSplit();
   const b = document.querySelector(".browser-container");
   const frames = document.querySelectorAll(".viewframe");
   if (!b) return;
@@ -1121,6 +1271,7 @@ function hideBrowser() {
     frame.style.pointerEvents = "none";
   });
   b.style.pointerEvents = "none";
+  if (typeof window !== "undefined" && window.GraipLiquid) window.GraipLiquid.refresh();
 }
 
 async function launchEruda() {
@@ -1199,3 +1350,170 @@ window.addEventListener("DOMContentLoaded", () => {
 window.addEventListener("pagehide", () => {
   if (typeof saveTabSession === "function" && bTabs.length) saveTabSession();
 });
+
+/* Shell-facing adapter: uses real tab frames, never duplicates a proxy session. */
+(function (global) {
+  if (!global.document || !global.addEventListener) return;
+  let split = false, partner = null, ratio = 50, divider, refreshing = false;
+  const frameFor = id => document.querySelector(`.viewframe[data-frame-id="${id}"]`);
+  function refresh() {
+    if (refreshing) return; // go() inside refresh can trigger a nested refresh
+    refreshing = true;
+    try { refreshInner(); } finally { refreshing = false; }
+  }
+  function refreshInner() {
+    const active = bTabs.find(t => t.id === aTab);
+    let line = document.getElementById('ws-loading-line');
+    // O1-14: the VM browser shows only its centered loading line, not the top-bar line.
+    const inVmBrowser = !!(document.documentElement && document.documentElement.classList && document.documentElement.classList.contains('vm-browser'));
+    if (active && active.loading && !inVmBrowser) {
+      if (!line) { line = document.createElement('div'); line.id = 'ws-loading-line'; line.className = 'ws-loading-line'; line.setAttribute('role','progressbar'); line.setAttribute('aria-label','Loading active tab'); document.body.appendChild(line); }
+    } else if (line) line.remove();
+    document.querySelectorAll('.viewframe.ws-split').forEach(f => { f.classList.remove('ws-split'); ['left','width'].forEach(p => f.style.removeProperty(p)); });
+    // R10-14: the divider is rebuilt on each refresh, so remember whether it had focus.
+    const dividerHadFocus = !!divider && document.activeElement === divider;
+    if (divider) { divider.remove(); divider = null; }
+    clearSplitTabs();
+    if (!split || bTabs.length < 2) { sweepInactivity(); return; }
+    if (partner === aTab || !bTabs.some(t => t.id === partner)) partner = bTabs.find(t => t.id !== aTab).id;
+    sweepInactivity();
+    const second = bTabs.find(t => t.id === partner);
+    if (second.sleeping || second.restoreUrl) {
+      const url = second.restoreUrl || second.url;
+      second.sleeping = false; second.restoreUrl = '';
+      if (url) go(url,second.id);
+    }
+    const left = frameFor(aTab), right = frameFor(partner);
+    if (!left || !right) return;
+    left.classList.add('ws-split'); right.classList.add('ws-split');
+    combineTabs(aTab, partner);
+    left.style.left = '0'; left.style.width = `calc(${ratio}% - 4px)`;
+    right.style.left = `calc(${ratio}% + 4px)`; right.style.width = `calc(${100-ratio}% - 4px)`;
+    divider = document.createElement('div'); divider.id = 'ws-divider'; divider.tabIndex=0;
+    divider.setAttribute('role','separator'); divider.setAttribute('aria-label','Resize split view'); divider.setAttribute('aria-orientation','vertical'); divider.setAttribute('aria-valuemin','20'); divider.setAttribute('aria-valuemax','80'); divider.setAttribute('aria-valuenow',String(Math.round(ratio))); divider.style.left=`calc(${ratio}% - 4px)`;
+    function position(value) { ratio=Math.max(20,Math.min(80,value)); left.style.width=`calc(${ratio}% - 4px)`;right.style.left=`calc(${ratio}% + 4px)`;right.style.width=`calc(${100-ratio}% - 4px)`;divider.style.left=`calc(${ratio}% - 4px)`;divider.setAttribute('aria-valuenow',String(Math.round(ratio))); }
+    divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId);divider.dataset.drag='1';};
+    divider.onpointermove=e=>{if(divider.dataset.drag)position(e.clientX/global.innerWidth*100);};
+    divider.onpointerup=()=>{delete divider.dataset.drag;graipLog.a('divider resize',{via:'pointer'});};
+    divider.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();graipLog.a('divider resize',{});position(ratio+(e.key==='ArrowLeft'?-2:2));}};
+    document.body.appendChild(divider);
+    if (dividerHadFocus && typeof divider.focus === 'function') divider.focus();
+  }
+  // CR-13: the sleep timer counts from the moment a pane is hidden, not from the next poll tick.
+  function sweepInactivity() {
+    const splitOn = split && bTabs.length >= 2;
+    bTabs.forEach(t => {
+      const shown = t.id === aTab || (splitOn && t.id === partner);
+      if (shown) t.inactiveAt = 0;
+      else if (!t.inactiveAt) t.inactiveAt = Date.now();
+    });
+  }
+  // CR-14: the combined split tab shows both titles. Refresh them after either title changes.
+  function refreshCombinedLabel() {
+    document.querySelectorAll('.tab.ws-split-tab').forEach(tab => {
+      const leftTitle = (bTabs.find(t => String(t.id) === tab.dataset.tabId) || {}).title;
+      const partnerTitle = (bTabs.find(t => String(t.id) === tab.dataset.splitPartner) || {}).title;
+      const label = tab.querySelector('span');
+      const other = tab.querySelector('.ws-split-part:not(.ws-split-divider)');
+      if (label && leftTitle) label.textContent = leftTitle;
+      if (other && partnerTitle) other.textContent = partnerTitle;
+    });
+  }
+  // O1-40: the strip shows one combined tab for a split view. The partner's own tab is hidden, not removed.
+  function clearSplitTabs() {
+    document.querySelectorAll('.tab.ws-split-tab').forEach(tab => {
+      tab.classList.remove('ws-split-tab');
+      tab.querySelectorAll('.ws-split-part').forEach(node => node.remove());
+      const menu = tab.querySelector('.ws-split-menu');
+      if (menu) menu.remove();
+    });
+    document.querySelectorAll('.tab[data-split-hidden]').forEach(tab => { tab.hidden = false; delete tab.dataset.splitHidden; });
+    document.querySelectorAll('.ws-split-menu').forEach(menu => menu.remove());
+  }
+  function combineTabs(leftId, rightId) {
+    const leftTab = document.querySelector(`.tab[data-tab-id="${leftId}"]`);
+    const rightTab = document.querySelector(`.tab[data-tab-id="${rightId}"]`);
+    if (!leftTab || !rightTab) return;
+    const leftTitle = (bTabs.find(t => t.id === leftId) || {}).title || 'New Tab';
+    const rightTitle = (bTabs.find(t => t.id === rightId) || {}).title || 'New Tab';
+    const label = leftTab.querySelector('span');
+    if (label) label.textContent = leftTitle;
+    const divider = document.createElement('span');
+    divider.className = 'ws-split-part ws-split-divider';
+    divider.setAttribute('aria-hidden', 'true');
+    divider.textContent = ' | ';
+    const other = document.createElement('span');
+    other.className = 'ws-split-part';
+    other.textContent = rightTitle;
+    if (label) { label.after(divider); divider.after(other); }
+    leftTab.classList.add('ws-split-tab');
+    leftTab.dataset.splitPartner = String(rightId);
+    rightTab.hidden = true;
+    rightTab.dataset.splitHidden = '1';
+  }
+  function partnerOf(id) {
+    return split && id === aTab && partner !== null && bTabs.some(t => t.id === partner) ? partner : null;
+  }
+  // Close one pane or both. Keyboard reachable; Escape or a choice removes it.
+  function splitMenu(leftId, rightId) {
+    const tab = document.querySelector(`.tab[data-tab-id="${leftId}"]`);
+    if (!tab) return;
+    const open = document.querySelector('.ws-split-menu');
+    if (open) { open.remove(); return; }
+    const menu = document.createElement('div');
+    menu.className = 'ws-split-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Close split view');
+    const finish = (fn) => { menu.remove(); document.removeEventListener('keydown', onKey, true); fn(); };
+    const items = [
+      ['Close left tab', () => { exitSplit(); closeTab(leftId); }],
+      ['Close right tab', () => { exitSplit(); closeTab(rightId); }],
+      ['Close both', () => { exitSplit(); newTab(); closeTab(leftId); closeTab(rightId); }],
+      ['Keep split', () => {}],
+    ];
+    items.forEach(([text, action]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.textContent = text;
+      b.addEventListener('click', (e) => { e.stopPropagation(); finish(action); });
+      menu.append(b);
+    });
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); finish(() => {}); } };
+    document.addEventListener('keydown', onKey, true);
+    // Outside the tab strip, so the strip's overflow cannot clip it.
+    const rect = tab.getBoundingClientRect();
+    menu.style.position = 'fixed';
+    menu.style.left = `${Math.max(8, rect.left)}px`;
+    menu.style.top = `${rect.bottom + 6}px`;
+    document.body.append(menu);
+    const first = menu.querySelector('button');
+    if (first) first.focus();
+  }
+  function exitSplit() { split = false; refresh(); }
+  global.GraipTabs = { current:()=>bTabs.find(t=>t.id===aTab), partnerOf, splitMenu, refresh, refreshLabel:refreshCombinedLabel, exitSplit:()=>{split=false;refresh();graipLog.a('split off',{});}, toggleSplit:()=>{split=!split;if(split && bTabs.length<2)newTab();refresh();graipLog.a(split?'split on':'split off',{});}, stripSettingsParams };
+  global.addEventListener('keydown',e=>{
+    if (!(e.ctrlKey||e.metaKey) || !/^[1-9]$/.test(e.key)) return;
+    if (e.target && e.target.closest && e.target.closest('input,textarea,select,[contenteditable="true"]')) return;
+    const tab = e.key==='9' ? bTabs[bTabs.length-1] : bTabs[Number(e.key)-1];
+    if(tab){e.preventDefault();switchedByKeyboard=true;switchTab(tab.id);switchedByKeyboard=false;}
+  });
+  global.setInterval(()=>{
+    const C=global.GraipWorkspaceCore;
+    if(!C)return;
+    let prefs;try{prefs=C.parse(localStorage.getItem('graip_workspace'));}catch(_){return;}
+    if(!C.shouldSleep(prefs.sleep,navigator.deviceMemory))return;
+    bTabs.forEach(tab=>{
+      if(split && tab.id===partner){tab.inactiveAt=0;return;} // visible split time doesn't count
+      if(tab.id===aTab || tab.sleeping)return;
+      if(!tab.inactiveAt){tab.inactiveAt=Date.now();return;}
+      if(Date.now()-tab.inactiveAt<600000)return;
+      const frame=frameFor(tab.id); if(!frame)return;
+      if(!tab.url)return; // m4-5: skip empty-URL tabs in the sleep loop
+      if(!tab.restoreUrl)tab.restoreUrl=tab.url; // remember real URL before unloading
+      tab.sleeping=true;tab.loading=false;frame.onload=null;frame.src='about:blank';scramjetFrames.delete(tab.id);
+      graipLog.a('tab slept',{tabId:tab.id});
+    });
+    refresh();
+  },30000);
+})(window);

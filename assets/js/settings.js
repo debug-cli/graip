@@ -143,6 +143,31 @@ function setCustomWispServer() {
     setWispServer(GraipWisp.normalizeWispUrl(input.value) || input.value, true);
 }
 
+// R8-05: "Find best server" probes every server once, saves the fastest reachable one and
+// reports it. The log records the click and the chosen host only (never a URL with a query).
+function findBestWispServer() {
+    if (typeof GraipWisp === "undefined" || typeof GraipWisp.findBestServer !== "function") return;
+    const log = typeof GraipLog !== "undefined" && GraipLog && typeof GraipLog.info === "function" ? GraipLog : null;
+    if (log) log.info("wisp", "find best server clicked", {});
+
+    GraipWisp.resetCache();
+    setWispStatus("Finding the fastest server...");
+    GraipWisp.findBestServer({ source: "button" }).then((best) => {
+        if (!best) {
+            setWispStatus("No server answered. The saved choice is unchanged.");
+            if (typeof showToast === "function") {
+                showToast("error", "No wisp server answered. Your saved choice is unchanged.", "triangle-exclamation");
+            }
+            return;
+        }
+        if (currentWisp) currentWisp.textContent = best.url;
+        setWispStatus(`Fastest: ${GraipWisp.hostOf(best.url)} (${best.ms}ms). Saved; reload Graip to use it.`);
+        if (typeof showToast === "function") {
+            showToast("success", `Saved the fastest server (${best.ms}ms).`, "circle-check");
+        }
+    });
+}
+
 function testWispServer() {
     if (typeof GraipWisp === "undefined") return;
     const url = GraipWisp.getConfiguredUrl();

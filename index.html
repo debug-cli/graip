@@ -13,7 +13,7 @@
     <script>
         try {
             if (localStorage.getItem("graip_reduceMotion") === "yes") {
-                document.documentElement.classList.add("graip-reduced-motion")
+                document.documentElement.classList.add("graip-reduced-motion", "reduce-motion")
                 localStorage.setItem("graip_particlesOn", "no")
                 localStorage.setItem("graip_customCursor", "no")
             }
@@ -38,9 +38,16 @@
     <script src="/assets/js/cursor.js" defer></script>
     <script src="/assets/js/log.js"></script>
     <script src="/assets/js/cloak.js"></script>
+    <script src="/assets/js/workspace-core.js"></script>
     <script src="/assets/js/colors.js"></script>
     <script src="/assets/splashes/splash.js" defer></script>
     <script src="/assets/js/debug-panel.js" defer></script>
+    <script src="/assets/js/liquid-glass.js" defer></script>
+    <script src="/assets/js/tile-sheet.js" defer></script>
+    <script src="/assets/js/workspace.js" defer></script>
+    <link rel="stylesheet" href="/assets/css/workspace.css">
+    <link rel="stylesheet" href="/assets/css/liquid-glass.css">
+    <script src="/assets/js/assistant-chats.js" defer></script>
     <script src="/assets/js/settings-io.js" defer></script>
     <script src="/homework/english.bundle.js"></script>
     <script src="/assets/js/proxy-errors.js"></script>
@@ -51,9 +58,15 @@
     <script src="/assets/js/lib/particles.js"></script>
     <script>
         // why is there a comment here you may ask? well, i don't know. i just put it here. okay now go away this code is NOT interesting twin.
-        const params = new URLSearchParams(window.location.search)
-        if (!params.get("launch")) {
-            window.location.replace('/start.html');
+        // Capture the raw query first: browserfunctions scrubs the address bar
+        // before this handler runs, and Settings deep links must survive it.
+        window.graipBootParams = new URLSearchParams(window.location.search);
+        const params = window.graipBootParams;
+        if (!params.get("launch") && !params.get("settings")) {
+            const keep = new URLSearchParams();
+            if (params.get("section")) keep.set("section", params.get("section"));
+            const qs = keep.toString();
+            window.location.replace('/start.html' + (qs ? '?' + qs : ''));
         }
     </script>
     <meta name="title" content="Graip">
@@ -81,6 +94,16 @@
 </head>
 
 <body>
+    <!-- R9-08: Liquid Glass refraction (Chromium). assets/js/liquid-glass.js adds one bezel displacement filter per element size to this defs list. graip-lg is the neutral fallback: it moves nothing, so the glass is blur only. -->
+    <svg id="graip-lg-defs" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none">
+        <defs>
+            <filter id="graip-lg" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">
+                <feFlood flood-color="#808080" result="map"/>
+                <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+        </defs>
+    </svg>
+
     <button id="gohomeblock" onclick="navTo('home?launch=1')">
         <i class="ri-home-4-line"></i>
     </button>
@@ -88,7 +111,7 @@
         <ul>
             <li style="width: 40px;">
                 <a onclick="navTo('home?launch=1')" style="margin-top: 7.5px; margin-left: 10px;" href="#"
-                    data-page="home">
+                    data-page="home" aria-label="Home">
                     <div class="hcontainer">
                         <img src="/assets/img/fav.png" style="height: 24px; margin-top: -1px; margin-right: -0px;"
                             alt="">
@@ -97,35 +120,40 @@
             </li>
             <li class="divider"></li>
             <li>
-                <a onclick="toggleGames()" href="#" data-page="games">
+                <a onclick="toggleGames()" href="#" data-page="games" aria-label="Games">
                     <i class="ri-gamepad-line"></i>
                 </a>
             </li>
             <li>
-                <a onclick="toggleApps()" href="#" data-page="apps">
+                <a onclick="toggleApps()" href="#" data-page="apps" aria-label="Apps">
                     <i class="ri-apps-line"></i>
                 </a>
             </li>
             <li>
-                <a onclick="navTo('movies')" href="#" data-page="movies">
+                <a onclick="navTo('tools')" href="#" data-page="tools" aria-label="Tools" title="Tools">
+                    <i class="ri-tools-line"></i>
+                </a>
+            </li>
+            <li>
+                <a onclick="navTo('movies')" href="#" data-page="movies" aria-label="Movies">
                     <i class="ri-video-line"></i>
                 </a>
             </li>
             <li>
                 <a onclick="navTo('vms'); showToast('success', 'VMs are still in beta! Report bugs on the repo/Discord.', 'fas fa-exclamation-triangle')"
-                    href="#" data-page="vms">
+                    href="#" data-page="vms" aria-label="Virtual machines">
                     <i class="ri-computer-line"></i>
                 </a>
             </li>
             <li>
                 <a onclick="navTo('assistant')"
-                    href="#" data-page="ai">
+                    href="#" data-page="ai" aria-label="Assistant">
                     <i class="ri-robot-2-line"></i>
                 </a>
             </li>
             <li class="divider"></li>
             <li>
-                <a onclick="togglePartners()" href="#" data-page="movies">
+                <a onclick="togglePartners()" href="#" data-page="movies" aria-label="Special thanks">
                     <i class="ri-shake-hands-fill"></i>
                 </a>
             </li>
@@ -137,7 +165,7 @@
             </li>
             -->
             <li>
-                <a onclick="toggleSettings()" href="#" data-page="dc">
+                <a onclick="toggleSettings()" href="#" data-page="dc" aria-label="Settings">
                     <i class="ri-settings-3-line"></i>
                 </a>
             </li>
@@ -163,16 +191,14 @@
         <br>
         <div class="searchathome">
             <i class="fas fa-search"></i>
-            <input id="homesearch" disabled autocomplete="off" style="margin-right: -3%;" type="text"
-                placeholder="search not ready yet!" />
+            <input id="homesearch" autocomplete="off" style="margin-right: -3%;" type="text"
+                placeholder="connecting…" aria-describedby="homesearch-note" />
+            <span id="homesearch-note" class="sr-only">Press Enter to search. A query sent before the proxy is ready runs as soon as it is.</span>
             <i style="margin-right: 1%; animation: rotationlmao .45s linear infinite forwards; transition: 0.2s;"
                 class="fas fa-spinner-third"></i>
         </div>
         <br><br>
         <span class="online-users"><b id="user-count">0</b> users currently online</span>
-    </div>
-
-    <div class="toast-container fixed right-4 top-4 w-1/4">
     </div>
 
     <div class="toast-container"></div>
@@ -376,7 +402,7 @@
                         about:blank</button>
                     <br><br>
                     <h2>Auto about:blank</h2>
-                    <p>On every visit, move the site into an about:blank tab and send this tab to Google Classroom.
+                    <p>On the first click of each visit, move the site into an about:blank tab and send this tab to your panic destination.
                         Meant for filters that report the address you opened. Off by default.</p>
                     <!--
                         The panic toggle below is inserted by assets/js/debug-panel.js so it
@@ -481,16 +507,29 @@
                         another device, another deployment, or back again after clearing site data.</p>
                     <p class="hint">The file holds preferences only — theme, cloak and panic options, Wisp route,
                         search engine, game store and logging. It never contains your tabs, your history or the debug
-                        log.</p>
+                        log. Workspace backups also include your bookmarks, notes, tasks and recent games; treat backup files as private. Background image files are never included.</p>
 
-                    <div class="hcontainer debug-buttons">
-                        <button class="button" onclick="GraipSettings.download()">
+                    <fieldset class="backup-categories-set">
+                        <legend>What to include</legend>
+                        <div id="backup-categories" class="backup-categories"></div>
+                        <div class="hcontainer backup-bulk">
+                            <button class="button backup-secondary" type="button" id="backup-enable-all">Enable all</button>
+                            <button class="button backup-secondary" type="button" id="backup-disable-all">Disable all</button>
+                        </div>
+                        <p class="hint" id="backup-categories-note" aria-live="polite"></p>
+                    </fieldset>
+                    <div class="hcontainer debug-buttons backup-actions">
+                        <button class="button backup-save" type="button" id="backup-save" onclick="GraipSettingsUiSave()">
                             Save settings file
                         </button>
-                        <button class="button" onclick="GraipSettingsUiCopy(this)">
-                            Copy as JSON
+                        <button class="button backup-secondary" type="button" id="backup-copy" onclick="GraipSettingsUiCopy(this)">
+                            Copy to clipboard
+                        </button>
+                        <button class="button backup-secondary" type="button" id="backup-chats" onclick="GraipSettingsUiChats()" aria-describedby="backup-chats-note">
+                            Export chats
                         </button>
                     </div>
+                    <p class="hint" id="backup-chats-note">Saves only the assistant chats kept on this device. Saved chat history stays in this browser. Export makes a local file. Sending a prompt sends it to the AI service.</p>
 
                     <h3>Restore from a file</h3>
                     <input id="settings-import-file" type="file" accept="application/json,.json" hidden>
@@ -579,6 +618,7 @@
                     </div>
                     <p>Status: <b id="wispStatus">Untested</b></p>
                     <button class="button" onclick="testWispServer()">Test current server</button>
+                    <button class="button" onclick="findBestWispServer()" data-log-label="find best server">Find best server</button>
                     <br>
                     <h2>Backend</h2>
                     <p>The main proxy service. Scramjet is newer but more experimental, while Ultraviolet is older but
@@ -630,6 +670,17 @@
                 </div>
 
                 <div id="settings-updates" class="settings-page">
+                    <h2>What's New in v3 'roots'</h2>
+                    <ul class="update-cont">
+                        <li><b>Welcome and motion:</b> the orb stays above every dialog; &ldquo;Welcome back to graip&rdquo; for returning visitors; dialogs close with a fade; one Reduced Motion switch stops animations.</li>
+                        <li><b>Home:</b> the hero stays centered after Home; search accepts input at once and runs a query entered before it is ready; &ldquo;Games to try&rdquo; is gone and &ldquo;Keep playing&rdquo; sits above Bookmarks on phones.</li>
+                        <li><b>Tools:</b> a compact password generator; UUID copy spacing; the color swatch appears only for a valid color; inactive tools are hidden.</li>
+                        <li><b>Appearance:</b> Glass off is solid and Glass on is translucent with blur; the selected font tile is marked; Workspace has an icon.</li>
+                        <li><b>Settings:</b> Special Thanks stays inside its panel; the settings search is tidier on phones.</li>
+                        <li><b>Logging:</b> one shared debug log across frames; repeated proxy messages are grouped; typed text, task and preset names and search queries are never recorded.</li>
+                        <li><b>Games:</b> launches stay on this site; a failed game frame no longer throws.</li>
+                        <li><b>Version:</b> this build is v3 'roots'.</li>
+                    </ul>
                     <h2>What's New in v2.1.0 &ldquo;juice&rdquo;</h2>
                     <p class="update-date">Introduced 2026-11-01.</p>
                     <p class="update-cont">
@@ -640,9 +691,7 @@
                         <b>Offline shell</b><br>
                         • The shell cache is now graip-shell-v10 so updated assets replace the previous cached shell.<br><br>
                         <b>Wisp routes</b><br>
-                        • Add Wisp Network, WebMC, Crllect Proxy, Crllect Backend, and Val Town as selectable candidates. Each route must pass a valid binary Wisp v1 CONTINUE frame; the candidates are not independently live-verified. Exclude the source's C2-associated Lunaron entry, placeholders, and unrelated OpenWISP telemetry.<br><br>
-                        <b>Research archive</b><br>
-                        • Preserve the supplied technical data in docs/research/public-wisp-servers-technical-data.md and document its limitations for future maintainers.<br><br>
+                        • Wisp routes are added as selectable candidates. Each route must pass a valid binary Wisp v1 CONTINUE frame on stream 0 before it is used.<br><br>
                         <b>Dated releases</b><br>
                         • README release entries now include introduction dates and complete version notes; AGENTS.md records the release and PR-title rules.<br><br>
                         <b>Homepage branding</b><br>
@@ -689,7 +738,7 @@
             </div>
 
             <p class="version-tag">graip <a href="https://github.com/debug-cli/cherri-vercel/releases/latest"
-                    target="_blank">v2.1.0 &ldquo;juice&rdquo;</a></p>
+                    target="_blank">v3 'roots'</a></p>
         </div>
     </div>
 
@@ -711,12 +760,7 @@
                     <button onclick="r()">
                         <i class="far fa-rotate-right"></i>
                     </button>
-                    <input type="text" id="searchbar" onkeydown="((e) => {
-                        if (e.key === 'Enter' || e.key === 'enter') {
-                            console.log('hi')
-                            rSearch(this.value.trim())
-                        }
-                    })" placeholder="search anything...">
+                    <input type="text" id="searchbar" placeholder="search anything...">
                     <button onclick="full()">
                         <i class="far fa-expand"></i>
                     </button>
@@ -801,7 +845,7 @@
     <button id="reset-theme" onclick="resetTheme()">CLICK HERE TO RESET YOUR THEME!</button>
 
     <!-- site version -->
-    <graipattr version="s2.1.0"></graipattr>
+    <graipattr version="s3.0.0"></graipattr>
 
     <script src="/assets/js/dropdown.js"></script>
     <script>
@@ -848,6 +892,7 @@
 
                 let skipped = 0
 
+                if (type === "games") window.graipGames = items;
                 items.forEach(item => {
                     // Entries without a name or target are unusable; drop them
                     // instead of rendering a tile that does nothing.
@@ -869,6 +914,9 @@
                     if (title) title.textContent = item.name
 
                     if (type === "games") {
+                        newAppContainer.dataset.graipGameUrl = item.url;
+                        newAppContainer.dataset.graipGameId = item.id ? String(item.id) : "";
+                        newAppContainer.dataset.graipGameKey = `game:${item.id || item.url}`;
                         newAppContainer.classList.add("game-launch-card")
                         newAppContainer.setAttribute("role", "button")
                         newAppContainer.setAttribute("tabindex", "0")
@@ -877,6 +925,8 @@
                             if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) {
                                 openMobileGame(item)
                             } else {
+                                recordGameLaunch(item);
+                                window.GraipWorkspace && window.GraipWorkspace.rememberGame(item);
                                 toggleGames()
                                 navTo(`play.html?launch=${encodeURIComponent(item.url)}&graipOverlay=1`)
                             }
@@ -885,7 +935,7 @@
                         newAppContainer.addEventListener("keydown", event => {
                             if (event.key === "Enter" || event.key === " ") {
                                 event.preventDefault()
-                                openGame()
+                                newAppContainer.click()
                             }
                         })
                     } else {
@@ -897,6 +947,7 @@
                 if (skipped) {
                     console.warn(`[graip] ${type} list: skipped ${skipped} incomplete entries`)
                 }
+                if (type === "games") document.dispatchEvent(new CustomEvent("graipGamesReady", { detail: items }));
                 observe()
             }).catch(error => {
                 console.error(`[graip] ${type} list failed to load:`, error)
@@ -987,6 +1038,12 @@
         const mobileGameTitle = document.getElementById("mobile-game-title")
         const mobileGamePlay = document.getElementById("mobile-game-play")
 
+        // The single launch-log path for catalog games, shared by the desktop
+        // tile and the mobile dialog. Logs the catalog id or name only: never a URL.
+        function recordGameLaunch(game) {
+            window.GraipLog && window.GraipLog.action("nav", "launch game", { id: game.id || game.name })
+        }
+
         function openMobileGame(game) {
             if (!mobileGameDialog || !game) return
             selectedMobileGame = game
@@ -1009,6 +1066,8 @@
         function launchMobileGame() {
             if (!selectedMobileGame) return
             const game = selectedMobileGame
+            recordGameLaunch(game)
+            window.GraipWorkspace && window.GraipWorkspace.rememberGame(game)
             closeMobileGame()
             toggleGames()
             navTo(`play.html?launch=${encodeURIComponent(game.url)}&graipOverlay=1`)
@@ -1036,8 +1095,23 @@
         }
     </script>
     <script>
+        // O1-38/Hark: search is ready when the workers are registered (not a fixed timer).
+        // A query entered earlier is queued in graipPendingSearch and runs here.
+        function markSearchReady() {
+            window.graipSearchReady = true
+            const spinner = document.querySelector(".fa-spinner-third")
+            if (spinner) { spinner.style.opacity = 0; spinner.style.pointerEvents = "none" }
+            const box = document.getElementById("homesearch")
+            if (box) box.placeholder = "search anything..."
+            const queued = window.graipPendingSearch
+            window.graipPendingSearch = null
+            if (queued) rSearch(queued)
+        }
+
         async function registerSW() {
             if ("serviceWorker" in navigator) {
+                // Search is enabled only after both workers have been tried (finally), never by a timer.
+                try {
                 await navigator.serviceWorker.register("/uv/sw.js").then(() => {
                     console.log(
                         "%cgraip" + "%c UV sw registered!",
@@ -1068,12 +1142,9 @@
                     showToast("error", "Failed to register service worker", "fas fa-times-circle")
                 });
 
-                setTimeout(() => {
-                    document.querySelector(".fa-spinner-third").style.opacity = 0
-                    document.querySelector(".fa-spinner-third").style.pointerEvents = "none"
-                    document.querySelector("#homesearch").disabled = false
-                    document.querySelector("#homesearch").placeholder = "search anything..."
-                }, 1000)
+                } finally {
+                    markSearchReady()
+                }
             }
         }
 
@@ -1093,17 +1164,33 @@
             if (event.data && event.data.type === "graip-exit-game") navTo("home?launch=1")
         })
 
+        // O1-49: any navigation (bottom bar or Home) closes open overlays first.
+        function closeOverlays() {
+            if (settingsHolder.classList.contains("settings-shown")) toggleSettings()
+            if (appsHolder.classList.contains("settings-shown")) toggleApps()
+            if (gamesHolder.classList.contains("settings-shown")) toggleGames()
+            if (partnerHolder.classList.contains("settings-shown")) togglePartners()
+        }
+
         function navTo(l) {
             const safeTarget = String(l).split(/[?#]/, 1)[0]
             window.GraipLog && window.GraipLog.action("nav", `open ${safeTarget}`)
+            closeOverlays()
             if (l.includes("home")) {
+                // O1-46: leaving resets the frame, so the next open starts clean.
+                contentFrame.src = "about:blank"
                 contentFrame.remove();
-                document.querySelector("nav").style.display = "block"
+                document.querySelector("nav").style.display = ""
                 setTimeout(() => {
                     document.querySelector("nav").style.opacity = "1"
                 }, 3)
-                homeContent.style.display = "block";
+                // O1-11: clear the inline value instead of forcing "block". The
+                // stylesheet owns Home layout (flex centering); "block" dropped the
+                // hero to the left edge after a Home click.
+                homeContent.style.display = "";
                 document.querySelector("#gohomeblock").style.display = "none"
+                // R7-07: the glass surfaces are visible again on Home, so re-attach them.
+                if (window.GraipLiquid) window.GraipLiquid.refresh()
             } else if (l === "vms") {
                 document.querySelector("nav").style.opacity = 0
                 setTimeout(() => {
@@ -1111,6 +1198,8 @@
                 }, 350)
                 document.querySelector("#gohomeblock").style.display = "block"
                 homeContent.style.display = "none";
+                // O1-46: a frame removed by Home is re-attached here, so every open renders the full page.
+                if (!document.body.contains(contentFrame)) document.body.appendChild(contentFrame);
                 contentFrame.style.display = "block";
                 contentFrame.src = `/pages/${l}.html`
             } else {
@@ -1131,16 +1220,6 @@
             }
         }
     </script>
-    <script>
-        const inp = document.getElementById("searchbar")
-
-        inp.addEventListener("keydown", e => {
-            if (e.key === "Enter") {
-                nav(inp.value)
-                console.log("i")
-            }
-        })
-    </script>
     <script defer>
         window.addEventListener("load", () => {
             const frames = document.querySelectorAll(".viewframe")
@@ -1160,6 +1239,22 @@
         const downloadHolder = document.querySelector(".download-wrapper")
         const partnerHolder = document.querySelector(".partners-wrapper")
 
+        // O1-49: on mobile, a tap on the empty area of an overlay (not on its content) closes it.
+        const mobileOverlayQuery = window.matchMedia("(max-width: 699px)")
+        const overlayCloser = [
+            [settingsHolder, () => toggleSettings(), "settings-shown"],
+            [appsHolder, () => toggleApps(), "settings-shown"],
+            [gamesHolder, () => toggleGames(), "settings-shown"],
+            [partnerHolder, () => togglePartners(), "settings-shown"],
+        ]
+        overlayCloser.forEach(([holder, close, shownClass]) => {
+            if (!holder) return
+            holder.addEventListener("click", (event) => {
+                if (event.target !== holder || !mobileOverlayQuery.matches) return
+                if (holder.classList.contains(shownClass)) close()
+            })
+        })
+
         const general = document.querySelector("#settings-general")
         const cloaking = document.querySelector("#settings-cloaking")
         const proxy = document.querySelector("#settings-proxy")
@@ -1178,6 +1273,7 @@
          * (/?launch=1&settings=1&section=proxy) land on the right panel.
          */
         function switchSettingsPage(target) {
+            if (typeof target !== "string" || !/^[a-z][a-z0-9-]*$/.test(target)) return
             const page = target ? document.querySelector(`#settings-${target}`) : null
             if (!page) return
 
@@ -1280,6 +1376,7 @@
         }
 
         function toggleGames() {
+            window.GraipLog && window.GraipLog.action("nav", gamesHolder.classList.contains("settings-hidden") ? "games drawer open" : "games drawer close");
             if (gamesHolder.classList.contains("settings-hidden")) {
                 if (appsHolder.classList.contains("settings-shown")) {
                     toggleApps()
@@ -1517,16 +1614,7 @@
 
             let url = input;
             if (!url.includes(".") || url.includes(" ")) {
-                const searchEngine = localStorage.getItem("graip_searchEngine") || "Google";
-                const searchUrls = {
-                    Google: "https://google.com/search?q=",
-                    DuckDuckGo: "https://duckduckgo.com/search?q=",
-                    Bing: "https://bing.com/search?q=",
-                    Startpage: "https://startpage.com/search?q=",
-                    Qwant: "https://qwant.com/search?q=",
-                    Brave: "https://search.brave.com/search?q=",
-                };
-                url = (searchUrls[searchEngine] || searchUrls.Google) + encodeURIComponent(url);
+                url = window.GraipWorkspaceCore ? window.GraipWorkspaceCore.search(url, localStorage.getItem("graip_searchEngine") || "Google", window.GraipWorkspaceCore.parse(localStorage.getItem("graip_workspace")).searchTemplate) : "https://google.com/search?q=" + encodeURIComponent(input);
             } else {
                 if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     url = "https://" + url;
@@ -1543,6 +1631,8 @@
                 frame.style.opacity = 1
                 frame.style.pointerEvents = "all"
             })
+            // R7-07: the omnibox and tab strip are visible now, so the glass attaches to them.
+            if (window.GraipLiquid) window.GraipLiquid.refresh()
 
             console.log("rSearch")
             newTab()
@@ -1556,13 +1646,19 @@
             const homesearch = document.getElementById("homesearch");
 
             homesearch.addEventListener("keydown", (e) => {
-                console.log("askjdfaskhjlgdf")
-                if (e.key === "Enter") {
-                    rSearch(homesearch?.value.trim());
-                    console.log("rsearching")
+                if (e.key !== "Enter") return
+                const query = homesearch.value.trim()
+                if (!query) return
+                if (!window.graipSearchReady) {
+                    // Not ready yet: keep the query and say so, never a dead input.
+                    window.graipPendingSearch = query
+                    homesearch.placeholder = "connecting… your search will run"
+                    return
                 }
-                console.log("check")
+                rSearch(query)
             });
+            // Without service workers there is nothing to wait for.
+            if (!("serviceWorker" in navigator)) markSearchReady()
         })
     </script>
     <script defer>
@@ -1576,6 +1672,7 @@
 
         function syncMotionSettings(reduced) {
             document.documentElement.classList.toggle("graip-reduced-motion", reduced)
+            document.documentElement.classList.toggle("reduce-motion", reduced)
             motionFeatureControls.forEach((feature) => {
                 feature.classList.toggle("is-motion-disabled", reduced)
                 feature.querySelectorAll("input, select, button, textarea").forEach((control) => {
@@ -1764,6 +1861,15 @@ window.graipStartFog && window.graipStartFog()
                 e.returnValue = ""
             }
         })
+        // m4-7: if the user cancels the "Confirm before leaving" dialog, reset
+        // the cloak auto-gesture so the next click retries auto about:blank.
+        window.addEventListener("beforeunload", function () {
+            try {
+                if (window.GraipCloak && window.GraipCloak.resetAutoGesture) {
+                    window.GraipCloak.resetAutoGesture()
+                }
+            } catch (_) { /* ignore */ }
+        })
 
         const cursorOn = localStorage.getItem("graip_customCursor") ?? "yes"
         const cursorToggle = document.getElementById("cursor-toggle")
@@ -1789,7 +1895,6 @@ window.graipStartFog && window.graipStartFog()
                 if (animationId) cancelAnimationFrame(animationId)
                 if (mouseMoveHandler) window.removeEventListener("mousemove", mouseMoveHandler)
                 if (messageHandler) window.removeEventListener("message", messageHandler)
-                if (hideInterval) clearInterval(hideInterval)
                 localStorage.setItem("graip_customCursor", "no")
                 showToast("success", "Custom cursor is now off!", "fas fa-check-circle")
             }
@@ -1808,9 +1913,12 @@ window.graipStartFog && window.graipStartFog()
         window.addEventListener("DOMContentLoaded", () => {
             // one-shot flag set by the settings importer before it reloads
             sessionStorage.removeItem("graip_skipLeaveGuard")
-            const params = new URLSearchParams(window.location.search)
-            if (!params.get("launch")) {
-                window.location.href = "/start.html"
+            const params = window.graipBootParams || new URLSearchParams(window.location.search)
+            if (!params.get("launch") && !params.get("settings")) {
+                const keep = new URLSearchParams();
+                if (params.get("section")) keep.set("section", params.get("section"));
+                const qs = keep.toString();
+                window.location.href = "/start.html" + (qs ? "?" + qs : "")
             }
             if (params.get("page") && params.get("launch")) {
                 navTo(params.get("page"))
@@ -1819,11 +1927,21 @@ window.graipStartFog && window.graipStartFog()
             // apps.html, partners.html and movieframe.html point here (with
             // target="_top"), so their settings entry opens the real panel
             // instead of a missing /pages/settings.html.
-            if (params.get("settings") && params.get("launch")) {
-                const settingsSection = (params.get("section") || "").trim()
+            if (params.get("settings")) {
+                const settingsSection = (params.get("section") || (params.get("settings") !== "1" ? params.get("settings") : "")).trim()
                 toggleSettings()
                 if (settingsSection) {
                     switchSettingsPage(settingsSection)
+                }
+                // The shell has consumed the deep link; keep the address bar clean.
+                if (window.GraipTabs && typeof window.GraipTabs.stripSettingsParams === 'function') {
+                    window.GraipTabs.stripSettingsParams();
+                } else if (window.history && window.history.replaceState) {
+                    const here = new URL(window.location.href);
+                    const keep = new URLSearchParams();
+                    if (here.searchParams.get("launch")) keep.set("launch", "1");
+                    const qs = keep.toString();
+                    window.history.replaceState({}, "", here.pathname + (qs ? "?" + qs : "") + here.hash);
                 }
             }
         })
@@ -1927,11 +2045,14 @@ window.graipStartFog && window.graipStartFog()
             } catch (error) {
                 userCountFailures++
                 if (el) el.textContent = "—"
-                window.GraipLog && window.GraipLog.debug("stats", "visitor counter unavailable", {
-                    attempt: userCountFailures,
-                    error: (error && error.message) || String(error),
-                })
-                if (userCountFailures >= 3) clearInterval(userCountTimer)
+                if (userCountFailures === 1) {
+                    window.GraipLog && window.GraipLog.debug("stats", "visitor counter unavailable", {
+                        attempt: userCountFailures,
+                        error: (error && error.message) || String(error),
+                    })
+                }
+                // O1-55: one quiet debug entry for the first failure, then stop polling.
+                if (userCountFailures >= 3 && userCountTimer) clearInterval(userCountTimer)
                 return null
             }
         }
@@ -2020,4 +2141,5 @@ window.graipStartFog && window.graipStartFog()
         }
 
     </script>
+    <script src="/assets/js/games-drawer.js"></script>
 </body>

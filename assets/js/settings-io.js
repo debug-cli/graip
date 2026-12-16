@@ -25,7 +25,22 @@
   const FORMAT = "graip-settings";
   const VERSION = 1;
   /** Enough for a full config with room to spare; anything bigger is not ours. */
-  const MAX_BYTES = 64 * 1024;
+  // One limit for export and import. Chats can hold up to 200 chats of 500 messages, so the
+  // chat list gets the bulk of this; the envelope and the other categories fit in the rest.
+  const MAX_BYTES = 2 * 1024 * 1024;
+  // CR-02: the caps are UTF-8 bytes, the unit of the file size. The chat list is stored in the
+  // file as a JSON string, so its escaped UTF-8 length is what counts toward this budget.
+  const CHAT_LIST_MAX_BYTES = 1800000;
+
+  /** UTF-8 byte length of a string. Falls back to the encodeURIComponent trick when TextEncoder is missing. */
+  function utf8Bytes(text) {
+    try {
+      if (global.TextEncoder) return new global.TextEncoder().encode(text).length;
+      return unescape(encodeURIComponent(text)).length;
+    } catch (_) {
+      return text.length * 3;  // lone surrogates cannot be encoded: assume the worst
+    }
+  }
 
   /**
    * Runtime state that lives in localStorage next to the settings but must not
@@ -46,7 +61,7 @@
   const WISP_KEYS = ["graip_wispUrlSelected", "graip_wispUrlCustom"];
   const WISP_STATE_KEYS = ["graip_wispUrl", "graip_wispUrlFallback", "graip_wispUrlVerifiedAt"];
 
-  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum"];
+  const TYPES = ["bool", "token", "label", "text", "url", "wisp", "key", "enum", "workspace", "jsonArray", "number", "range", "chats"];
 
   /**
    * Every setting the site owns, grouped the way the Settings sidebar is.
@@ -56,11 +71,17 @@
    * pins an enum to the values the UI offers.
    */
   const SCHEMA = [
+    { key: "graip_workspace", group: "appearance", label: "Workspace preferences, widgets and bookmarks", type: "workspace" },
     // ------------------------------------------------------------- appearance
     { key: "graip_theme", group: "appearance", label: "Theme", type: "token" },
     { key: "graip_reduceMotion", group: "appearance", label: "Reduce motion", type: "bool" },
     { key: "graip_particlesOn", group: "appearance", label: "Fog", type: "bool" },
     { key: "graip_customCursor", group: "appearance", label: "Custom cursor", type: "bool" },
+    // R9-06: Liquid Glass tuning. Whole numbers are bounded by min and max; the preset is an enum.
+    { key: "graip_liquidPreset", group: "appearance", label: "Liquid Glass preset", type: "enum", options: ["low", "balanced", "high", "custom"], optional: true },
+    { key: "graip_liquidTransparency", group: "appearance", label: "Liquid Glass transparency", type: "range", min: 0, max: 100, optional: true },
+    { key: "graip_liquidBlur", group: "appearance", label: "Liquid Glass blur", type: "range", min: 0, max: 40, optional: true },
+    { key: "graip_liquidRefraction", group: "appearance", label: "Liquid Glass refraction", type: "range", min: 0, max: 100, optional: true },
 
     // ------------------------------------------------------------------ proxy
     { key: "graip_wispUrlSelected", group: "proxy", label: "Wisp route", type: "label" },
@@ -83,8 +104,17 @@
 
     // ----------------------------------------------------------------- gaming
     { key: "graip_gameStore", group: "gaming", label: "Game library", type: "token" },
+    { key: "graip_gameBubble", group: "gaming", label: "Game bubble position", type: "token", optional: true },
     { key: "graip_useOverlay", group: "gaming", label: "Game overlay", type: "bool" },
     { key: "graip_confirmLeave", group: "gaming", label: "Confirm before leaving", type: "bool" },
+    { key: "graip_gamesFavorites", group: "gaming", label: "Favorite games", type: "jsonArray", optional: true },
+    { key: "graip_mines_best_beginner", group: "gaming", label: "Minesweeper beginner best", type: "number", optional: true },
+    { key: "graip_mines_best_intermediate", group: "gaming", label: "Minesweeper intermediate best", type: "number", optional: true },
+    { key: "graip_mines_best_expert", group: "gaming", label: "Minesweeper expert best", type: "number", optional: true },
+
+    // ------------------------------------------------------------- assistant
+    // O1-16/18: local assistant chats. Validated by assistant-chats.js when it is loaded.
+    { key: "graip_assistantChats", group: "assistant", label: "Assistant chats", type: "chats", optional: true },
 
     // ---------------------------------------------------------------- logging
     { key: "graip_verboseLogs", group: "logging", label: "Verbose logging", type: "bool", trueValue: "on", falseValue: "off" },
@@ -200,6 +230,48 @@
   function sanitize(entry, raw) {
     if (!entry) return { ok: false, reason: "unknown setting" };
 
+    if (entry.type === "workspace") {
+      try {
+        const core = global.GraipWorkspaceCore;
+        // R8-04: a retired key from an old backup is dropped here, so the import is not refused.
+        const imported = core ? core.withoutRetired(typeof raw === "string" ? JSON.parse(raw) : raw) : null;
+        if (!core || !core.validate(imported) || JSON.stringify(imported).length > 48000) {
+          return { ok: false, reason: "invalid workspace preferences" };
+        }
+        // M4-3: merge the imported record over the current one so a partial
+        // import (appearance-only) does not wipe notes, tasks, bookmarks, etc.
+        let current = {};
+        try { current = core.parse(global.localStorage.getItem("graip_workspace")); } catch (_) { /* ignore */ }
+        const merged = Object.assign({}, current, imported);
+        if (JSON.stringify(merged).length > 48000) {
+          return { ok: false, reason: "imported preferences are too large to merge" };
+        }
+        return { ok: true, value: JSON.stringify(merged) };
+      } catch (_) { return { ok: false, reason: "invalid workspace JSON" }; }
+    }
+
+    if (entry.type === "chats") {
+      const model = global.GraipAssistantChats ? global.GraipAssistantChats.validate(raw) : null;
+      if (!model) return { ok: false, reason: "expected a saved chat list" };
+      // The import check on the whole file is MAX_BYTES; this keeps the chat list inside it.
+      const encoded = JSON.stringify(model);
+      const stored = JSON.stringify(encoded);  // how the value sits inside the exported file
+      return utf8Bytes(stored) <= CHAT_LIST_MAX_BYTES
+        ? { ok: true, value: encoded }
+        : { ok: false, reason: "chat list is too large to back up in one file" };
+    }
+
+    if (entry.type === "jsonArray") {
+      let value;
+      try { value = Array.isArray(raw) ? raw : JSON.parse(String(raw)); }
+      catch (_) { return { ok: false, reason: "expected a JSON list" }; }
+      if (!Array.isArray(value) || value.length > 500 || !value.every((item) => typeof item === "string" && item.length <= 2048 && !/[\u0000-\u001f\u007f]/.test(item))) {
+        return { ok: false, reason: "expected a list of at most 500 bounded game keys" };
+      }
+      const encoded = JSON.stringify(Array.from(new Set(value)));
+      return encoded.length <= 48000 ? { ok: true, value: encoded } : { ok: false, reason: "game key list is too large" };
+    }
+
     if (entry.type === "bool") {
       const text = String(raw).trim().toLowerCase();
       if (TRUTHY.indexOf(text) !== -1) return { ok: true, value: entry.trueValue || "yes" };
@@ -213,6 +285,17 @@
     if (/[\u0000-\u001f\u007f]/.test(text)) return { ok: false, reason: "value contains control characters" };
 
     switch (entry.type) {
+      case "number": {
+        const value = Number(text);
+        return Number.isInteger(value) && value > 0 && value <= 86400 ? { ok: true, value: String(value) } : { ok: false, reason: "expected a positive time in seconds" };
+      }
+      case "range": {
+        // R9-06: a whole number inside the bounds the slider offers, nothing else.
+        const value = Number(text);
+        return /^\d{1,3}$/.test(text) && value >= entry.min && value <= entry.max
+          ? { ok: true, value: String(value) }
+          : { ok: false, reason: `expected a whole number from ${entry.min} to ${entry.max}` };
+      }
       case "token":
         // Theme names, backend names, store ids: no slashes, no traversal.
         return /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,47}$/.test(text)
@@ -263,9 +346,30 @@
   // ---------------------------------------------------------------- collect
 
   /** Current values of every exported setting, skipping keys never written. */
-  function collect() {
+  // O1-18/26: categories for backup. Labels are shown in the Backup panel.
+  const GROUP_LABELS = {
+    appearance: "Appearance and theme",
+    cloaking: "Cloaking and panic",
+    proxy: "Proxy and search",
+    gaming: "Games",
+    assistant: "Assistant chats",
+    logging: "Debug logging",
+  };
+  // The categories in schema order, so the panel and the file agree.
+  function groups() {
+    const out = [];
+    for (const entry of SCHEMA) if (out.indexOf(entry.group) === -1) out.push(entry.group);
+    return out;
+  }
+  // `only` is an optional list of categories. Missing means every category.
+  function inGroups(entry, only) {
+    return !Array.isArray(only) || only.indexOf(entry.group) !== -1;
+  }
+
+  function collect(only) {
     const out = {};
     for (const entry of SCHEMA) {
+      if (!inGroups(entry, only)) continue;
       const value = read(entry.key);
       if (!has(entry, value)) continue;
       const clean = sanitize(entry, value);
@@ -277,7 +381,16 @@
     return out;
   }
 
-  function exportData() {
+  /** R10-05: true when the saved chat list goes into an export file. Over the budget it is left out. */
+  function chatListFits() {
+    const entry = BY_KEY["graip_assistantChats"];
+    if (!entry) return true;
+    const value = read(entry.key);
+    if (!has(entry, value)) return true;  // nothing saved, so nothing can be left out
+    return sanitize(entry, value).ok;      // the same check collect() makes before it writes the key
+  }
+
+  function exportData(only) {
     let page = "";
     try {
       page = global.location ? global.location.origin + "/" : "";
@@ -290,13 +403,13 @@
       version: VERSION,
       exportedAt: new Date().toISOString(),
       site: page,
-      settings: collect(),
+      settings: collect(only),
     };
   }
 
-  function exportJSON(pretty) {
+  function exportJSON(pretty, only) {
     try {
-      return JSON.stringify(exportData(), null, pretty === false ? 0 : 2);
+      return JSON.stringify(exportData(only), null, pretty === false ? 0 : 2);
     } catch (error) {
       return JSON.stringify({ format: FORMAT, version: VERSION, settings: {} });
     }
@@ -322,7 +435,7 @@
     if (typeof data === "string") {
       const text = data.trim();
       if (!text) return { ok: false, error: "That is empty." };
-      if (text.length > MAX_BYTES) return { ok: false, error: "That file is too large to be a settings backup." };
+      if (utf8Bytes(text) > MAX_BYTES) return { ok: false, error: "That file is too large to be a settings backup." };
       try {
         data = JSON.parse(text);
       } catch (error) {
@@ -546,9 +659,9 @@
   }
 
   /** Download the current config as a .json file. */
-  function download() {
-    const body = exportJSON();
-    const name = `graip-settings-${stamp()}.json`;
+  function download(only, fileName) {
+    const body = exportJSON(undefined, only);
+    const name = fileName || `graip-settings-${stamp()}.json`;
     const doc = global.document;
 
     if (!doc || !global.Blob || !global.URL || !global.URL.createObjectURL) {
@@ -581,8 +694,8 @@
     }
   }
 
-  async function copy() {
-    const body = exportJSON();
+  async function copy(only) {
+    const body = exportJSON(undefined, only);
     try {
       if (global.navigator && global.navigator.clipboard) {
         await global.navigator.clipboard.writeText(body);
@@ -744,8 +857,85 @@
       });
     }
 
+    bindCategories(doc);
     renderSummary();
     log("debug", "settings backup panel ready");
+  }
+
+  // Category switches with Enable all / Disable all, and the save/copy buttons that use them.
+  function selectedGroups(doc) {
+    const boxes = [...doc.querySelectorAll("[data-backup-group]")];
+    return boxes.filter((box) => box.checked).map((box) => box.getAttribute("data-backup-group"));
+  }
+  // Chats that hold at least one message, read from storage. 0 when unavailable.
+  function readChatCount() {
+    try {
+      const model = global.GraipAssistantChats.validate(global.localStorage.getItem("graip_assistantChats"));
+      return model ? model.chats.filter((chat) => chat.messages.length > 0).length : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+  function bindCategories(doc) {
+    const list = doc.getElementById("backup-categories");
+    const save = doc.getElementById("backup-save");
+    const copyBtn = doc.getElementById("backup-copy");
+    const note = doc.getElementById("backup-categories-note");
+    if (!list) return;
+    if (!list.childElementCount) {
+      groups().forEach((group) => {
+        const label = doc.createElement("label");
+        label.className = "backup-category";
+        const box = doc.createElement("input");
+        box.type = "checkbox";
+        box.checked = true;
+        box.setAttribute("data-backup-group", group);
+        const text = doc.createElement("span");
+        text.textContent = GROUP_LABELS[group] || group;
+        label.append(box, text);
+        list.append(label);
+      });
+    }
+    const refresh = () => {
+      const chosen = selectedGroups(doc);
+      if (save) save.disabled = !chosen.length;
+      if (copyBtn) copyBtn.disabled = !chosen.length;
+      if (note) note.textContent = chosen.length ? "" : "Pick at least one category to save or copy.";
+    };
+    list.addEventListener("change", refresh);
+    const setAll = (on) => {
+      list.querySelectorAll("[data-backup-group]").forEach((box) => { box.checked = on; });
+      refresh();
+    };
+    const all = doc.getElementById("backup-enable-all");
+    const none = doc.getElementById("backup-disable-all");
+    if (all) all.addEventListener("click", () => setAll(true));
+    if (none) none.addEventListener("click", () => setAll(false));
+    global.GraipSettingsUiSave = function () {
+      const chosen = selectedGroups(doc);
+      if (!chosen.length) { toast("error", "Pick at least one category."); return; }
+      const left = chosen.includes("assistant") && !api.chatListFits();
+      download(chosen);
+      if (left) toast("warning", "Assistant chats were left out: they are too large for one file.");
+    };
+    // O1-26: a separate Export chats file that holds only the assistant group.
+    global.GraipSettingsUiChats = function () {
+      const count = global.GraipAssistantChats ? readChatCount() : 0;
+      if (!count) { toast("error", "No assistant chats saved on this device yet."); return; }
+      if (!api.chatListFits()) {
+        toast("error", "Chats are too large to export in one file. Nothing was saved.");
+        return;
+      }
+      download(["assistant"], `graip-chats-${stamp()}.json`);
+    };
+    global.GraipSettingsUiCopy = function () {
+      const chosen = selectedGroups(doc);
+      if (!chosen.length) { toast("error", "Pick at least one category."); return; }
+      api.copy(chosen).then((ok) => {
+        toast(ok ? "success" : "error", ok ? "Settings JSON copied." : "Could not copy — use Save settings file.");
+      });
+    };
+    refresh();
   }
 
   const api = {
@@ -753,6 +943,8 @@
     VERSION,
     SCHEMA,
     IGNORED,
+    groups,
+    groupLabel: (group) => GROUP_LABELS[group] || group,
     MAX_BYTES,
     types: TYPES,
     sanitize,
@@ -766,6 +958,7 @@
     describe,
     reset,
     download,
+    chatListFits,
     copy,
     importFile,
     summary,

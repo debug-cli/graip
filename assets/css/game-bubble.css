@@ -1,0 +1,33 @@
+/* Game bubble (O1-34). Phones only; the script sets [hidden] on desktop.
+ * Position is set by transform in game-bubble.js. Only opacity transitions here. */
+.graip-bubble {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 9000;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent, #7aa2f7) 45%, transparent);
+  background: color-mix(in srgb, var(--bg, #111) 84%, transparent);
+  color: var(--text, #fff);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: grab;
+  opacity: 1;
+  transition: opacity var(--dur-s, 160ms) var(--ease-out, ease-out);
+}
+.graip-bubble i { font-size: 26px; line-height: 1; pointer-events: none; }
+.graip-bubble[hidden] { display: none !important; }
+.graip-bubble.is-idle { opacity: 0.55; }
+.graip-bubble.is-covered { opacity: 0; pointer-events: none; }
+.graip-bubble:focus-visible { outline: 2px solid var(--accent, #7aa2f7); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .graip-bubble { transition: none; } }
+html.reduce-motion .graip-bubble { transition: none; }

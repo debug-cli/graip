@@ -23,6 +23,7 @@
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
     <script src="/assets/js/log.js"></script>
+    <script src="/assets/js/assistant-chats.js"></script>
     <script src="/assets/js/cloak.js"></script>
     <link rel="stylesheet" href="/assets/css/mobile.css">
     <link rel="manifest" href="/manifest.json">
@@ -151,10 +152,18 @@
             background: color-mix(in srgb, var(--bg-2) 60%, transparent 40%);
         }
 
+        /* O1-15: one column width for the input bar and the message column; capped on big screens. */
+        :root { --assist-col: min(860px, calc(100vw - 48px)); }
+        .assist-bar { width: var(--assist-col); box-sizing: border-box; display: flex; align-items: center; gap: 8px; }
+        .assist-bar input { flex: 1 1 auto; width: auto; min-width: 0; }
+        /* R10-03/04/05 notice: says why a send or a new chat was refused. Sits above the input bar. */
+        .assist-note { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); width: var(--assist-col); box-sizing: border-box; margin: 0; font-size: 13px; text-align: center; color: var(--text); min-height: 1em; }
         .messages-container {
             height: 80vh;
             bottom: 90px;
-            width: 50%;
+            width: var(--assist-col);
+            max-width: calc(100vw - 16px);
+            box-sizing: border-box;
             overflow-y: auto;
             overflow-x: hidden;
             left: 50%;
@@ -173,7 +182,7 @@
             border: 2px solid transparent;
             box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.10), 0 16px 32px rgba(0, 0, 0, 0.12);
             border-radius: 20px 20px 10px 20px;
-            max-width: 400px;
+            max-width: min(400px, 78%);
             position: relative;
             margin-bottom: 20px;
             right: 0;
@@ -186,7 +195,7 @@
             box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.05), 0 16px 32px rgba(0, 0, 0, 0.12);
             border-radius: 20px 20px 20px 10px;
             margin-bottom: 20px;
-            max-width: 400px;
+            max-width: min(400px, 78%);
             position: relative;
             left: 0;
             align-self: flex-start;
@@ -270,10 +279,95 @@
             width: 6px;
             border-radius: 3842px;
         }
+
+        /* O1-16: chats drawer. Motion tokens match the :root block in workspace.css. */
+        :root {
+            --dur-xs: 90ms; --dur-s: 160ms; --dur-m: 240ms; --dur-l: 360ms;
+            --ease-out: cubic-bezier(0.2, 0, 0, 1);
+            --ease-in: cubic-bezier(0.3, 0, 0.8, 0.15);
+        }
+        /* The page's global button rule sets bottom and relative position; reset them here. */
+        .chat-toggle, .chat-panel button {
+            bottom: auto; left: 0; position: static;
+        }
+        .chat-toggle {
+            position: fixed; top: 14px; left: 14px; z-index: 60;
+            display: inline-flex; align-items: center; gap: 8px;
+            min-height: 44px; padding: 0 14px; margin: 0;
+            font-size: 15px; font-weight: 600; color: white; border-radius: 14px;
+            background: color-mix(in srgb, var(--bg-2) 60%, transparent 40%);
+        }
+        .chat-toggle[aria-expanded="true"] { opacity: 0.75; }
+        .chat-scrim {
+            position: fixed; inset: 0; z-index: 55;
+            background: rgba(0, 0, 0, 0.35); opacity: 0; visibility: hidden;
+        }
+        .chat-scrim.open { opacity: 1; visibility: visible; }
+        .chat-panel {
+            position: fixed; top: 0; bottom: 0; left: 0; z-index: 58;
+            width: min(320px, 86vw); box-sizing: border-box;
+            display: flex; flex-direction: column; gap: 10px;
+            padding: calc(env(safe-area-inset-top, 0px) + 64px) 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
+            background: color-mix(in srgb, var(--bg) 92%, transparent 8%);
+            backdrop-filter: blur(14px);
+            border-right: 2px solid color-mix(in srgb, var(--bg-2) 80%, transparent 20%);
+            visibility: hidden; opacity: 0; transform: translateX(-14px);
+        }
+        .chat-panel.open { visibility: visible; opacity: 1; transform: none; }
+        .chat-panel .chat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .chat-panel .chat-head h2 { font-size: 16px; margin: 0; color: white; }
+        .chat-panel .chat-new, .chat-panel .chat-archive-toggle {
+            min-height: 44px; margin: 0; padding: 8px 12px; font-size: 15px;
+            display: inline-flex; align-items: center; gap: 8px; border-radius: 14px;
+        }
+        .chat-panel .chat-archive-toggle.is-on { opacity: 0.7; }
+        .chat-list-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+        .chat-panel .chat-list {
+            list-style: none; margin: 0; padding: 0;
+            display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0;
+        }
+        .chat-blur {
+            position: absolute; inset: 0; pointer-events: none; opacity: 0;
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        }
+        .chat-panel .chat-row { display: flex; align-items: center; gap: 4px; }
+        .chat-panel .chat-item {
+            flex: 1 1 auto; min-width: 0; min-height: 44px; margin: 0; padding: 8px 12px;
+            font-size: 15px; font-weight: 500; text-align: left; border-radius: 12px;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .chat-panel .chat-item[aria-current="true"] {
+            background: color-mix(in srgb, var(--accent) 22%, transparent 78%);
+        }
+        .chat-panel .chat-act {
+            flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: 0; padding: 0;
+            font-size: 18px; border-radius: 12px; display: grid; place-items: center;
+        }
+        .chat-panel .chat-rename {
+            flex: 1 1 auto; width: auto; min-width: 0; box-sizing: border-box;
+            min-height: 44px; margin: 0; padding: 8px 12px; font-size: 15px; border-radius: 12px;
+        }
+        .chat-panel .chat-empty { font-size: 14px; opacity: 0.7; padding: 8px 4px; }
+        .chat-panel .chat-foot { margin-top: auto; }
+        /* Reduced Motion kill switch (O1-06): same declarations as workspace.css. */
+        html.reduce-motion, html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+            animation-duration: .01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: .01ms !important;
+            scroll-behavior: auto !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
     </style>
     <br><br><br><br>
 
-    <div class="container" style="position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);">
+    <div class="container assist-bar" style="position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);">
         <button style="left:0; margin-right: 5px;" onclick="switchResponseType()">
             <i class="ri-image-ai-line"></i>
         </button>
@@ -283,8 +377,33 @@
         </button>
     </div>
 
-    <div class="messages-container">
+    <p id="assist-note" class="assist-note" role="status" aria-live="polite" data-log-private></p>
+
+    <div class="messages-container" data-log-private>
     </div>
+
+    <button type="button" class="chat-toggle" id="chat-toggle" aria-expanded="false" aria-controls="chat-panel" data-log-label="toggle chats">
+        <i class="ri-layout-left-line" aria-hidden="true"></i>
+        <span>Chats</span>
+    </button>
+    <div class="chat-scrim" id="chat-scrim"></div>
+    <aside class="chat-panel" id="chat-panel" aria-label="Chats">
+        <div class="chat-head">
+            <h2>Chats</h2>
+            <button type="button" class="chat-new" id="chat-new" data-log-label="new chat">
+                <i class="ri-add-line" aria-hidden="true"></i><span>New chat</span>
+            </button>
+        </div>
+        <div class="chat-list-wrap">
+            <div class="chat-list" id="chat-list" role="list" data-log-private></div>
+            <div class="chat-blur" id="chat-blur" aria-hidden="true"></div>
+        </div>
+        <div class="chat-foot">
+            <button type="button" class="chat-archive-toggle" id="chat-archive-toggle" aria-pressed="false" data-log-label="show archived">
+                <i class="ri-archive-line" aria-hidden="true"></i><span>Archived</span>
+            </button>
+        </div>
+    </aside>
 
     <div id="particles-container"></div>
 
@@ -319,7 +438,7 @@
     </div>
     <script src="/assets/js/cursor.js"></script>
     <script>
-        const input = document.querySelector("input");
+        const input = document.querySelector(".assist-bar input");
         const placeholders = [
             "What's 2 + 2?",
             "How do I make a steak?",
@@ -330,6 +449,47 @@
         ];
 
         input.placeholder = placeholders[Math.floor(Math.random() * placeholders.length)];
+
+        // Markdown output is parsed into an inert <template>, then rebuilt from an allowlist.
+        // Scripts, event handlers, frames, forms and javascript: URLs never reach the page, so an
+        // imported chat cannot run code when it renders. Rendering without marked stays plain text.
+        const SAFE_TAGS = new Set(["A","P","BR","HR","EM","STRONG","DEL","S","CODE","PRE","BLOCKQUOTE","UL","OL","LI","H1","H2","H3","H4","H5","H6","TABLE","THEAD","TBODY","TR","TH","TD","IMG","SPAN","DIV","SUP","SUB","KBD","MARK","DETAILS","SUMMARY","I","B","U"]);
+        const SAFE_ATTRS = new Set(["href","title","src","alt","class","colspan","rowspan","align","id"]);
+        function safeURL(value, allowImages) {
+            const v = String(value || "").trim();
+            if (/^(https?:|mailto:)/i.test(v)) return v;
+            if (allowImages && /^data:image\/(png|jpe?g|gif|webp);/i.test(v)) return v;
+            return "";
+        }
+        function cleanNode(node, doc) {
+            if (node.nodeType === 3) return doc.createTextNode(node.nodeValue);
+            if (node.nodeType !== 1) return null;
+            if (!SAFE_TAGS.has(node.tagName)) {
+                // keep the text of unknown elements, drop the element itself
+                const frag = doc.createDocumentFragment();
+                Array.from(node.childNodes).forEach((child) => { const c = cleanNode(child, doc); if (c) frag.appendChild(c); });
+                return frag;
+            }
+            const out = doc.createElement(node.tagName.toLowerCase());
+            Array.from(node.attributes).forEach((attr) => {
+                const name = attr.name.toLowerCase();
+                if (!SAFE_ATTRS.has(name) || name.indexOf("on") === 0) return;
+                if (name === "href") { const u = safeURL(attr.value, false); if (u) { out.setAttribute("href", u); out.setAttribute("rel", "noopener noreferrer"); out.setAttribute("target", "_blank"); } return; }
+                if (name === "src") { const u = safeURL(attr.value, true); if (u) out.setAttribute("src", u); return; }
+                out.setAttribute(name, attr.value);
+            });
+            Array.from(node.childNodes).forEach((child) => { const c = cleanNode(child, doc); if (c) out.appendChild(c); });
+            return out;
+        }
+        function sanitizeHTML(html) {
+            const tpl = document.createElement("template");
+            tpl.innerHTML = String(html);
+            const frag = document.createDocumentFragment();
+            Array.from(tpl.content.childNodes).forEach((child) => { const c = cleanNode(child, document); if (c) frag.appendChild(c); });
+            const holder = document.createElement("div");
+            holder.appendChild(frag);
+            return holder.innerHTML;
+        }
 
         function renderContent(container, markdown) {
             let processed = markdown.replace(/\\\[/g, '$$').replace(/\\\]/g, '$$');
@@ -342,7 +502,7 @@
                 return;
             }
 
-            container.innerHTML = marked.parse(processed);
+            container.innerHTML = sanitizeHTML(marked.parse(processed));
 
             if (typeof hljs !== "undefined") {
                 container.querySelectorAll("pre code").forEach((block) => {
@@ -380,63 +540,296 @@
             step();
         }
 
-        async function askAi(prompt, type) {
-            let endpoint;
-            if (type === "text") {
-                endpoint = "https://text.pollinations.ai/";
+        // ---- O1-16 / O1-17: chats. The model (assistant-chats.js) logs only neutral labels.
+        // Reading window.localStorage can throw when the browser denies storage. The model
+        // accepts null and keeps the chats for this page only, so the handlers still install.
+        let chatStorage = null;
+        try { chatStorage = window.localStorage; } catch (_) { chatStorage = null; }
+        const chats = GraipAssistantChats.create({
+            storage: chatStorage,
+            log: (label, data) => { if (window.GraipLog) GraipLog.action("assistant", label, data); },
+        });
+        const cont = document.querySelector(".messages-container");
+        const listEl = document.getElementById("chat-list");
+        const panel = document.getElementById("chat-panel");
+        const scrim = document.getElementById("chat-scrim");
+        const toggleBtn = document.getElementById("chat-toggle");
+        const archiveBtn = document.getElementById("chat-archive-toggle");
+        const blurLayer = document.getElementById("chat-blur");
+        const newBtn = document.getElementById("chat-new");
+        let showArchived = false;
+        let panelAnim = null;
+        let viewAnim = null;
+
+        function reduceMotion() {
+            return document.documentElement.classList.contains("reduce-motion")
+                || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        }
+        function token(name, fallback) {
+            const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+            return Number.isFinite(value) ? value : fallback;
+        }
+        function curve(name, fallback) {
+            return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+        }
+
+        function panelOpen() { return panel.classList.contains("open"); }
+
+        // Interruptible: a new open or close starts from the current visual state.
+        function setPanel(open) {
+            if (panelOpen() === open && (!panelAnim || open)) return;
+            toggleBtn.setAttribute("aria-expanded", String(open));
+            if (open) { panel.classList.add("open"); scrim.classList.add("open"); }
+            if (reduceMotion()) {
+                if (panelAnim) { panelAnim.cancel(); panelAnim = null; }
+                if (!open) { panel.classList.remove("open"); scrim.classList.remove("open"); }
             } else {
-                endpoint = "https://image.pollinations.ai/prompt/";
+                const cs = getComputedStyle(panel);
+                const from = { transform: cs.transform, opacity: cs.opacity };
+                const away = { transform: "translateX(-14px)", opacity: "0" };
+                const rest = { transform: "none", opacity: "1" };
+                if (panelAnim) panelAnim.cancel();
+                const anim = panel.animate(open ? [from, rest] : [from, away], {
+                    duration: open ? token("--dur-m", 240) : Math.round(token("--dur-m", 240) * 0.7),
+                    easing: open ? curve("--ease-out", "cubic-bezier(0.2,0,0,1)") : curve("--ease-in", "cubic-bezier(0.3,0,0.8,0.15)"),
+                    fill: "forwards",
+                });
+                panelAnim = anim;
+                anim.onfinish = () => {
+                    anim.cancel();
+                    if (panelAnim === anim) panelAnim = null;
+                    if (!open) { panel.classList.remove("open"); scrim.classList.remove("open"); }
+                };
             }
-            const text = encodeURIComponent(prompt.trim());
+            if (open) setTimeout(() => newBtn.focus({ preventScroll: true }), 0);
+            else toggleBtn.focus({ preventScroll: true });
+        }
 
-            const cont = document.querySelector(".messages-container");
+        function iconButton(icon, label, logLabel) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "chat-act";
+            b.setAttribute("aria-label", label);
+            b.title = label;
+            b.dataset.logLabel = logLabel;
+            const i = document.createElement("i");
+            i.className = icon;
+            i.setAttribute("aria-hidden", "true");
+            b.append(i);
+            return b;
+        }
 
-            const myMessage = document.createElement("div");
-            myMessage.classList.add("my-message");
-            myMessage.textContent = prompt;
-            cont.append(myMessage);
+        function bubble(message) {
+            const div = document.createElement("div");
+            if (message.role === "user") {
+                div.classList.add("my-message");
+                div.textContent = message.text;
+                return div;
+            }
+            div.classList.add("ai-message");
+            if (message.kind === "image") {
+                const img = document.createElement("img");
+                img.src = message.src;
+                img.alt = message.text || "Generated image";
+                img.style.maxWidth = "100%";
+                img.style.borderRadius = "25px";
+                div.append(img);
+            } else {
+                renderContent(div, message.text);
+            }
+            return div;
+        }
+
+        function renderActive() {
+            cont.replaceChildren();
+            const id = chats.activeId();
+            if (id) chats.messages(id).forEach((message) => cont.append(bubble(message)));
+            cont.scrollTop = cont.scrollHeight;
+        }
+
+        function startRename(li, chat) {
+            const field = document.createElement("input");
+            field.type = "text";
+            field.maxLength = 60;
+            field.value = chat.title;
+            field.className = "chat-rename";
+            field.setAttribute("aria-label", "Chat title");
+            field.setAttribute("data-log-private", "");
+            li.querySelector(".chat-item").replaceWith(field);
+            field.focus();
+            field.select();
+            let finished = false;
+            const finish = (commit) => {
+                if (finished) return;
+                finished = true;
+                if (commit) chats.rename(chat.id, field.value);
+                renderList();
+            };
+            field.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") { event.preventDefault(); finish(true); }
+                else if (event.key === "Escape") { event.preventDefault(); finish(false); }
+            });
+            field.addEventListener("blur", () => finish(true));
+        }
+
+        function renderList() {
+            const active = chats.activeId();
+            const items = chats.list(showArchived);
+            listEl.replaceChildren();
+            if (!items.length) {
+                const empty = document.createElement("div");
+                empty.setAttribute("role", "note");
+                empty.className = "chat-empty";
+                empty.textContent = showArchived ? "No archived chats." : "No chats yet. Ask something to start one.";
+                listEl.append(empty);
+                return;
+            }
+            items.forEach((chat) => {
+                const li = document.createElement("div");
+                li.className = "chat-row";
+                li.setAttribute("role", "listitem");
+                const open = document.createElement("button");
+                open.type = "button";
+                open.className = "chat-item";
+                open.textContent = chat.title;
+                open.dataset.logLabel = "open chat";
+                open.setAttribute("aria-current", chat.id === active ? "true" : "false");
+                open.addEventListener("click", () => {
+                    chats.select(chat.id);
+                    renderActive();
+                    renderList();
+                    setPanel(false);
+                });
+                const rename = iconButton("ri-pencil-line", "Rename chat", "rename chat");
+                rename.addEventListener("click", () => startRename(li, chat));
+                const archive = showArchived
+                    ? iconButton("ri-inbox-unarchive-line", "Restore chat", "restore chat")
+                    : iconButton("ri-archive-line", "Archive chat", "archive chat");
+                archive.addEventListener("click", () => {
+                    chats.setArchived(chat.id, !showArchived);
+                    renderActive();
+                    renderList();
+                });
+                li.append(open, rename, archive);
+                listEl.append(li);
+            });
+        }
+
+        // Archived view: the list cross-fades behind a blur layer. Only opacity animates.
+        function setView(archived) {
+            showArchived = archived;
+            archiveBtn.setAttribute("aria-pressed", String(archived));
+            archiveBtn.classList.toggle("is-on", archived);
+            if (reduceMotion()) { renderList(); return; }
+            if (viewAnim) viewAnim.cancel();
+            const easing = curve("--ease-out", "cubic-bezier(0.2,0,0,1)");
+            const up = blurLayer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: token("--dur-s", 160), easing, fill: "forwards" });
+            viewAnim = up;
+            up.onfinish = () => {
+                renderList();
+                const down = blurLayer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: token("--dur-m", 240), easing, fill: "forwards" });
+                viewAnim = down;
+                down.onfinish = () => { down.cancel(); if (viewAnim === down) viewAnim = null; };
+            };
+        }
+
+        newBtn.addEventListener("click", () => {
+            if (!chats.newChat()) notice(refusalText(chats.refusal(), false));
+            renderActive();
+            if (showArchived) setView(false); else renderList();
+            setPanel(false);
+        });
+        archiveBtn.addEventListener("click", () => setView(!showArchived));
+        toggleBtn.addEventListener("click", () => setPanel(!panelOpen()));
+        scrim.addEventListener("click", () => setPanel(false));
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && panelOpen()) setPanel(false);
+        });
+
+        const noteEl = document.getElementById("assist-note");
+        function notice(text) { if (noteEl) noteEl.textContent = text || ""; }
+        // Plain words for each refusal. The typed text stays in the input when it is kept.
+        function refusalText(reason, keptText) {
+            const kept = keptText ? " Your text is still in the box." : "";
+            if (reason === "limit") return "This device has reached the 200-chat limit, so a new chat cannot be started.";
+            if (reason === "full") return "This chat has reached its message limit. Start a new chat to keep going." + kept;
+            if (reason === "size") return "This chat is too large to save. Start a new chat to keep going." + kept;
+            return "Your message could not be sent." + kept;
+        }
+
+        // Returns false when the store refuses the prompt, so the caller keeps what was typed.
+        // The stored prompt and the request use the same normalised text (CR9-28).
+        function askAi(prompt, type) {
+            const text = chats.normalize(prompt);
+            const chatId = chats.send(text, type);
+            if (!chatId) { notice(refusalText(chats.refusal(), true)); return false; }
+            notice("");
+            renderActive();
+            renderList();
+            runAsk(chatId, text, type);
+            return true;
+        }
+
+        async function runAsk(chatId, text, type) {
+            const query = encodeURIComponent(text);
+            const endpoint = type === "text" ? "https://text.pollinations.ai/" : "https://image.pollinations.ai/prompt/";
 
             const div = document.createElement("div");
             div.classList.add("ai-message");
-            cont.append(div);
             div.innerHTML = `<svg viewBox="25 25 50 50" class="loading">
                 <circle r="20" cy="50" cx="50"></circle>
             </svg>`;
-
+            cont.append(div);
             cont.scrollTop = cont.scrollHeight;
 
-            const res = await fetch(endpoint + text);
-            if (!res.ok) {
-                div.innerHTML = "Error: There was a problem with the AI.";
+            let reply = { role: "ai", kind: "text", text: "Error: There was a problem with the AI." };
+            let streamed = false;
+            try {
+                const res = await fetch(endpoint + query);
+                if (res.ok) {
+                    if (type === "text") {
+                        reply = { role: "ai", kind: "text", text: await res.text() };
+                        streamed = true;
+                    } else {
+                        reply = { role: "ai", kind: "image", src: endpoint + query, text: text };
+                    }
+                }
+            } catch (_) {
+                // A network failure keeps the error reply.
+            }
+
+            // The reply is stored in the chat it was asked from, even if another chat is open now.
+            // A reply the store refuses (too long, too many messages) is replaced by a short note
+            // that can be saved, so the screen never shows an answer that is missing after a reload.
+            if (!chats.reply(chatId, reply)) {
+                reply = { role: "ai", kind: "text", text: "This answer could not be saved: it is too long for the chat. Try a shorter request." };
+                chats.reply(chatId, reply);
+            }
+            renderList();
+            if (chats.activeId() !== chatId) return;
+            // CR-18: a send, a chat switch or a rename re-renders the container, which detaches
+            // this loading node. The reply is already in the store, so redraw from state instead.
+            if (!div.isConnected) {
+                renderActive();
                 return;
             }
-
-            if (responseType === "text") {
-                const data = await res.text();
-                console.log("AI RESPONSE:" + data);
-
+            if (streamed) {
                 div.innerHTML = ``;
-                anim(div, data, 10);
+                anim(div, reply.text, 10);
             } else {
-                const img = document.createElement("img");
-                img.src = endpoint + text;
-                img.alt = prompt;
-                img.style.maxWidth = "100%";
-                img.style.borderRadius = "25px";
-                div.innerHTML = ``;
-                div.append(img);
+                div.replaceWith(bubble(reply));
             }
-
             cont.scrollTop = cont.scrollHeight;
         }
+
+        renderActive();
+        renderList();
 
         let responseType = "text";
 
         function sendMessage() {
-            if (input.value.trim()) {
-                askAi(input.value, responseType);
-                input.value = "";
-            }
+            // The text is cleared only once the store has taken it (CR9-29).
+            if (input.value.trim() && askAi(input.value, responseType)) input.value = "";
         }
 
         input.addEventListener("keydown", e => {

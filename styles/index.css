@@ -191,10 +191,12 @@ nav ul li.disabled {
 
 #homesearch {
     background: transparent;
-    height: 50px;
-    padding: 10px 20px;
+    border: 0;
+    box-sizing: border-box;
+    height: 36px;
+    padding: 0 14px;
     width: 355px;
-    border-radius: 20px;
+    border-radius: 10px;
     color: white;
     font-size: 14px;
     font-family: Arial;
@@ -207,10 +209,9 @@ nav ul li.disabled {
 
 .searchathome {
     background: color-mix(in srgb, rgba(255 255 255 0.2) 25%, transparent 75%);
-    ;
-    border: 2px solid transparent;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15), 0 16px 32px rgba(0, 0, 0, 0.12);
-    border-radius: 20px;
+    border: 1px solid var(--border-2);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 24px rgba(0, 0, 0, 0.12);
+    border-radius: 10px;
     transition: 0.15s;
     text-wrap: none;
     width: max-content;
@@ -228,6 +229,10 @@ nav ul li.disabled {
 .hcontainer {
     display: flex;
     flex-direction: row;
+}
+
+.settings-container > .container {
+    height: 100%;
 }
 
 .settings-container,
@@ -262,9 +267,10 @@ nav ul li.disabled {
 
 .settings-sidebar {
     width: 25%;
-    height: calc(50vh - 12px);
-    max-height: calc(100% - 20px);
-    padding: 2px 2px 58px;
+    box-sizing: border-box;
+    height: calc(100% - 52px);
+    max-height: none;
+    padding: 2px 2px 0;
     position: relative;
     left: 0;
     margin: 4px;
@@ -276,13 +282,14 @@ nav ul li.disabled {
 }
 
 .settings-sidebar::after {
+    display: none;
     content: "";
     position: absolute;
     z-index: 2;
     left: 0;
     bottom: 0;
     width: 100%;
-    height: 68px;
+    height: 28px;
     pointer-events: none;
     background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--bg) 62%, transparent) 48%, color-mix(in srgb, var(--bg) 94%, transparent) 100%);
     backdrop-filter: blur(7px);
@@ -320,10 +327,11 @@ nav ul li.disabled {
     position: absolute;
     right: 0;
     top: 4%;
+    bottom: 10px;
     margin: 4px;
     margin-left: 18px;
     left: 26%;
-    height: 45vh;
+    height: auto;
     overflow-y: auto;
     padding-right: 12px;
 }
@@ -511,6 +519,10 @@ p a:hover {
     width: 35px;
     aspect-ratio: 1;
     padding: 0px;
+    min-height: 0;
+    background: transparent;
+    border: 0;
+    color: inherit;
     margin-top: 2px;
     font-size: 15px;
     border-radius: 50%;
@@ -524,9 +536,10 @@ p a:hover {
 
 .browser-buttons input {
     background: var(--bg);
-    border-radius: 15px;
-    height: 40px;
-    padding: 5px 20px;
+    border: 1px solid var(--border-2);
+    border-radius: 10px;
+    height: 36px;
+    padding: 0 14px;
     width: 90%;
     transition: 0.2s;
     margin-left: 10px;
@@ -534,30 +547,41 @@ p a:hover {
     color: var(--text);
     font-family: arial;
     outline: none;
-    font-size: 14px;
+    font-size: 13px;
+    box-sizing: border-box;
 }
 
 .browser-buttons input:focus {
     background: var(--bg-2);
+    border-color: var(--accent);
     outline: none;
 }
 
 .tab {
     background: var(--bg);
+    border: 1px solid var(--border-2);
     width: 200px;
-    padding: 10px 20px;
-    border-radius: 15px;
+    padding: 0 12px;
+    border-radius: 10px;
     margin: 5px;
     transition: 0.2s;
-    height: 43px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
     cursor: default;
 }
 
 .tab span {
+    /* R9-05: one line, clipped inside the tab, with a fade at the end instead of a wrap */
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
-    width: 80%;
-    margin-right: -50px;
-    mask-image: linear-gradient(to right, black 70%, transparent 100%);
+    white-space: nowrap;
+    text-overflow: clip;
+    mask-image: linear-gradient(to right, black 82%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, black 82%, transparent 100%);
 }
 
 .tab:hover {
@@ -576,10 +600,16 @@ p a:hover {
 }
 
 .tab .close-btn {
-    font-size: 20px;
-    position: relative;
-    top: 10%;
-    right: -30%;
+    /* R9-05: a smaller, centred close X that keeps its place at the end of the tab */
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-left: 6px;
+    font-size: 11px;
+    border-radius: 6px;
     cursor: pointer;
     transition: 0.2s;
 }
@@ -590,10 +620,11 @@ p a:hover {
 
 .newtab {
     background: var(--bg-2);
-    height: 35px;
-    width: 35px;
-    border-radius: 50%;
-    margin-top: 9px;
+    border: 1px solid var(--border-2);
+    height: 36px;
+    width: 36px;
+    border-radius: 10px;
+    margin: 5px 0 0 0;
     transition: 0.2s;
     cursor: pointer;
 }
@@ -1775,7 +1806,11 @@ span.online-count {
     .mobile-game-play { width: 100%; min-height: 46px; border: 1px solid color-mix(in srgb, var(--accent) 65%, white 35%); border-radius: 999px; color: white; background: var(--accent); font-size: 16px; font-weight: 700; }
 
     /* the settings sheet has a fixed 625px body; let it breathe */
-    .settings-container,
+    .settings-container {
+        width: min(96vw, 625px);
+        height: min(calc(100dvh - 180px), 620px);
+    }
+
     .chat-container {
         width: min(96vw, 625px);
         height: min(88vh, 620px);
@@ -1811,7 +1846,8 @@ span.online-count {
 
     nav ul {
         display: grid;
-        grid-template-columns: repeat(8, minmax(0, 1fr));
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         gap: 1px;
         width: 100%;
         height: 100%;
@@ -1897,14 +1933,15 @@ span.online-count {
         min-width: 0;
         width: auto;
         box-sizing: border-box;
-        padding: 10px 0;
+        height: 36px;
+        padding: 0;
         margin-right: 0 !important;
     }
 
     /* settings: sidebar tabs on top, content below */
     .settings-container {
         width: 96vw;
-        height: 86vh;
+        height: min(calc(100dvh - 180px), 620px);
         border-radius: 20px;
     }
 
@@ -2355,6 +2392,107 @@ span.online-count {
     .games-wrapper > .games-container { gap: 8px; }
 }
 
+/* Games drawer extensions use the active theme palette and keep controls reachable. */
+.games-wrapper > .games-drawer-controls {
+    position: absolute;
+    z-index: 2;
+    top: 74px;
+    left: 50%;
+    width: min(975px, calc(100% - 30px));
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.games-drawer-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.games-drawer-controls button {
+    min-height: 40px;
+    padding: 7px 13px;
+    border: 1px solid var(--border-3);
+    border-radius: 999px;
+    color: var(--text);
+    background: var(--bg-2);
+    font: inherit;
+    cursor: pointer;
+}
+.games-drawer-controls button:hover,
+.games-drawer-controls button[aria-selected="true"] {
+    color: var(--bright-text);
+    background: var(--bg-3);
+    border-color: var(--accent);
+}
+.games-drawer-controls button:focus-visible,
+.game-favorite-toggle:focus-visible,
+.games-empty-state button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.games-drawer-controls button:disabled { opacity: .5; cursor: not-allowed; }
+.games-wrapper > .games-container { top: 118px; height: calc(83% - 43px); }
+.game-launch-card[hidden] { display: none !important; }
+.game-launch-card .game-favorite-toggle {
+    position: absolute;
+    z-index: 4;
+    top: 7px;
+    right: 8px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--border-3);
+    border-radius: 50%;
+    color: var(--bright-text);
+    background: color-mix(in srgb, var(--bg) 75%, transparent);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+.game-launch-card .bg-img.app-image-missing {
+    display: grid;
+    place-items: center;
+    color: var(--bright-text);
+    font-size: clamp(48px, 7vw, 88px);
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 2px 14px color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.games-wrapper > .games-empty-state {
+    position: absolute;
+    z-index: 2;
+    inset: 46% 20px auto;
+    transform: translateY(-50%);
+    color: var(--text);
+    text-align: center;
+}
+.games-empty-state[hidden] { display: none; }
+.games-empty-state button {
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-3);
+    border-radius: 999px;
+    color: var(--bright-text);
+    background: var(--bg-2);
+    font: inherit;
+    cursor: pointer;
+}
+@media (max-width: 900px) {
+    .games-wrapper > .games-drawer-controls {
+        position: relative;
+        inset: auto;
+        transform: none;
+        width: 100%;
+        flex: 0 0 auto;
+        margin: 0 0 10px;
+    }
+    .games-wrapper > .games-container { top: auto; height: auto; }
+    .games-drawer-tabs { gap: 4px; }
+    .games-drawer-controls button { min-height: 40px; padding: 6px 10px; font-size: 13px; }
+    .games-wrapper > .games-empty-state { inset: 55% 12px auto; }
+    .game-launch-card .game-favorite-toggle { top: 4px; right: 4px; width: 40px; height: 40px; font-size: 21px; }
+    .game-launch-card .bg-img.app-image-missing { font-size: clamp(30px, 11vw, 64px); }
+}
+
 /* Shared launcher layout: use the same flex-wrapped tile row for Apps and Games.
    Explicit sizing prevents game cards' intrinsic image dimensions from collapsing
    row spacing or pushing the flex items out of the centered panel. */
@@ -2439,4 +2577,87 @@ span.online-count {
 @media (max-height: 500px) and (orientation: landscape) and (max-width: 640px) {
     .partners-wrapper { height: auto; max-height: 88vh; }
     .special-thanks-grid { height: auto; max-height: calc(88vh - 62px); }
+}
+
+/* O2-01: low-height Settings switches. The Settings toggles (the .switch markup and the
+   Workspace checkboxes marked .graip-switch) share one height; the glass look applies only
+   while Liquid Glass is on (html.ws-liquid), otherwise the theme colours are used. */
+.switch {
+    --switch-width: 40px;
+    --switch-height: 22px;
+    --circle-diameter: 16px;
+}
+.switch .checkmark,
+.switch .cross {
+    display: none;
+}
+.switch input {
+    display: block;
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    pointer-events: none;
+}
+.switch input:focus-visible + .slider {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+input.graip-switch {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 22px;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--bg-2);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+input.graip-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--bright-text, #fff);
+    transition: transform 0.2s cubic-bezier(0.27, 0.2, 0.25, 1.2);
+}
+input.graip-switch:checked {
+    background: var(--accent);
+}
+input.graip-switch:checked::after {
+    transform: translateX(18px);
+}
+input.graip-switch:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+html.ws-liquid .switch .slider,
+html.ws-liquid input.graip-switch {
+    background-color: rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(10px) saturate(1.3);
+    backdrop-filter: blur(10px) saturate(1.3);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+html.ws-liquid .switch input:checked + .slider,
+html.ws-liquid input.graip-switch:checked {
+    background-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.reduce-motion .switch *,
+.reduce-motion input.graip-switch,
+.reduce-motion input.graip-switch::after {
+    transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    input.graip-switch,
+    input.graip-switch::after {
+        transition: none;
+    }
 }

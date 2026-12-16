@@ -5,8 +5,6 @@ if (navigator.userAgent.includes("Firefox")) {
 	});
 }
 
-// s16 asked me to credit swium, so here you go. happy now?
-
 // Scramjet's service worker half. Proxied requests are routed back to the page
 // that owns the frame, and the cookie jar lives with that page too, so nothing
 // proxy related is kept in here.
@@ -42,12 +40,15 @@ self.addEventListener("activate", (event) => {
  * Bump SHELL_VERSION when the list or the shell's behaviour changes; activate
  * deletes every cache that does not match.
  */
-const SHELL_CACHE = "graip-shell-v12";
+const SHELL_CACHE = "graip-shell-v20";
 const SHELL_ASSETS = [
 	"/index.html",
 	"/newtab.html",
 	"/404.html",
 	"/panic.html",
+	"/pages/tools.html",
+	"/pages/minesweeper.html",
+	"/pages/daily-word.html",
 	"/manifest.json",
 	"/styles/index.css",
 	"/assets/css/colors.css",
@@ -58,8 +59,13 @@ const SHELL_ASSETS = [
 	"/assets/css/mobile.css",
 	"/assets/css/themes/midnight.css",
 	"/assets/js/log.js",
+	"/assets/js/assistant-chats.js",
 	"/assets/js/cloak.js",
 	"/assets/js/colors.js",
+	"/assets/js/workspace-core.js",
+	"/assets/js/workspace.js",
+	"/assets/js/launch-links.js",
+	"/assets/css/workspace.css",
 	"/assets/js/t.js",
 	"/assets/js/cursor.js",
 	"/assets/js/wisp.js",
@@ -67,6 +73,12 @@ const SHELL_ASSETS = [
 	"/assets/js/proxy-errors.js",
 	"/assets/js/browserfunctions.js",
 	"/assets/js/debug-panel.js",
+	"/assets/js/games-drawer.js",
+	"/assets/js/tools.js",
+	"/assets/js/solo-game-logic.js",
+	"/assets/json/daily-word-allowed.txt",
+	"/assets/js/minesweeper.js",
+	"/assets/js/daily-word.js",
 	"/assets/splashes/splash.js",
 	"/assets/splashes/splashes.txt",
 	"/assets/json/partners.json",
@@ -189,10 +201,16 @@ function flushLog() {
 
 	const entries = LOG_STATE.queue.splice(0, LOG_STATE.queue.length);
 	self.clients.matchAll({ includeUncontrolled: true, type: "window" }).then((clients) => {
-		for (const client of clients) {
-			for (const entry of entries) {
-				client.postMessage({ $graip$log: entry });
-			}
+		// CR-36: one delivery per report. The owner is an app window (same origin), the top-level
+		// shell first; a cloaked shell iframe is used only when no top-level app window exists.
+		const origin = self.location.origin;
+		const owners = clients
+			.filter((client) => typeof client.url === "string" && client.url.indexOf(origin + "/") === 0)
+			.sort((a, b) => (a.frameType === "top-level" ? 0 : 1) - (b.frameType === "top-level" ? 0 : 1));
+		const owner = owners[0];
+		if (!owner) return;
+		for (const entry of entries) {
+			owner.postMessage({ $graip$log: entry });
 		}
 	}).catch(() => {
 		/* no clients left */
@@ -213,7 +231,11 @@ self.addEventListener("message", (event) => {
 	const config = event.data && event.data.$graip$logConfig;
 	if (!config || typeof config !== "object") return;
 
+	const wasEnabled = LOG_STATE.enabled;
 	LOG_STATE.enabled = Boolean(config.verbose);
+	// Announce real changes only: every page asks on load, which used to
+	// repeat "logging enabled" once per window.
+	if (wasEnabled === LOG_STATE.enabled) return;
 	sendLog({
 		level: "info",
 		category: "sw",

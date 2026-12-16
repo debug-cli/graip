@@ -87,6 +87,9 @@ test("critical_pages_load_the_mobile_stylesheet", () => {
     "pages/play.html",
     "pages/vms.html",
     "pages/assistant.html",
+    "pages/tools.html",
+    "pages/minesweeper.html",
+    "pages/daily-word.html",
   ]) {
     assert.match(read(page), /\/assets\/css\/mobile\.css/, `${page} has no small-screen layout`);
   }
@@ -277,6 +280,47 @@ test("service_worker_reports_proxied_requests_to_the_page", () => {
   );
 });
 
+test("service worker precaches the new tools and solo game pages and scripts", () => {
+  const worker = read("sw.js");
+  for (const asset of [
+    "/pages/tools.html",
+    "/pages/minesweeper.html",
+    "/pages/daily-word.html",
+    "/assets/js/games-drawer.js",
+    "/assets/js/tools.js",
+    "/assets/js/solo-game-logic.js",
+    "/assets/json/daily-word-allowed.txt",
+    "/assets/js/workspace-core.js",
+    "/assets/js/workspace.js",
+    "/assets/css/workspace.css",
+    "/assets/js/minesweeper.js",
+    "/assets/js/daily-word.js",
+  ]) {
+    assert.ok(worker.includes(`"${asset}"`), `${asset} is missing from the offline shell list`);
+  }
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v20";/, "retain PR #12's cache version while combining both asset lists");
+});
+
+test("mobile navigation uses auto-flow instead of a fixed item count", () => {
+  const css = read("styles/index.css");
+  const home = read("index.html");
+  const nav = home.slice(home.indexOf("<nav"), home.indexOf("</nav>") + 6);
+  const anchors = (nav.match(/<li\b/g) || []).length;
+  assert.ok(anchors > 8, "the shell nav has more than eight destinations");
+  assert.match(css, /grid-auto-flow:\s*column/);
+  assert.match(css, /grid-auto-columns:\s*minmax\(0, 1fr\)/);
+  assert.doesNotMatch(css, /grid-template-columns:\s*repeat\(8,/);
+});
+
+test("offline cache documentation matches the active worker cache", () => {
+  const worker = read("sw.js");
+  const docs = read("AGENTS.md");
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v20"/);
+  // CR-17: plain pipes in the table row; the old pattern matched an empty alternative and always passed.
+  assert.match(docs, /\| `graip-shell-v20` \| same-origin shell assets/);
+  assert.match(docs, /opens `graip-shell-v20`/);
+});
+
 test("library_tiles_have_a_placeholder_when_the_thumbnail_fails", () => {
   const home = read("index.html");
 
@@ -312,7 +356,9 @@ test("phone navigation fits a compact grid and toasts sit above the bottom bar",
   const css = read("styles/index.css");
   const phoneRules = css.split("@media (max-width: 640px)")[1].split("@media (max-width: 640px) and (orientation: landscape)")[0];
   const toastCss = read("assets/css/t.css");
-  assert.match(phoneRules, /grid-template-columns:\s*repeat\(8,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(phoneRules, /grid-auto-flow:\s*column/);
+  assert.match(phoneRules, /grid-auto-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.doesNotMatch(phoneRules, /grid-template-columns:\s*repeat\(8,/);
   assert.match(phoneRules, /height:\s*48px/);
   assert.match(toastCss, /@media \(max-width: 640px\)[\s\S]*?\.toast-container\s*\{[\s\S]*?top:\s*auto !important;[\s\S]*?bottom:\s*calc\(48px/);
 });
@@ -378,7 +424,8 @@ test("chatroom button is removed and AI chat reserves space below the shell tool
   const shellCss = read("styles/index.css");
   assert.doesNotMatch(shell, /data-page="chatrooms"/);
   assert.doesNotMatch(shell, /AI is in beta/);
-  assert.match(shellCss, /repeat\(8, minmax\(0, 1fr\)\)/);
+  assert.match(shellCss, /grid-auto-flow:\s*column/);
+  assert.doesNotMatch(shellCss, /grid-template-columns:\s*repeat\(8,/);
   assert.doesNotMatch(shell, /ri-discord-fill|discord\.gg/);
   assert.match(assistant, /<body class="assistant-page">/);
   assert.match(mobile, /assistant-page \.messages-container\s*\{\s*top:\s*68px/);

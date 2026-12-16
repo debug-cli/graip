@@ -84,6 +84,7 @@
       icon: "https://www.desmos.com/favicon.ico",
       page: "document",
     },
+    Custom: { title: "Document", icon: "https://docs.google.com/favicon.ico", page: "document" },
   };
 
   /**
@@ -188,7 +189,16 @@
 
   function profile(name) {
     const key = Object.prototype.hasOwnProperty.call(PROFILES, name) ? name : "None";
-    return Object.assign({ id: key }, PROFILES[key]);
+    const result = Object.assign({ id: key }, PROFILES[key]);
+    if (key === "Custom") {
+      try {
+        const prefs = JSON.parse(read("graip_workspace", "{}"));
+        if (typeof prefs.disguiseTitle === "string" && prefs.disguiseTitle.length <= 120 && !/[<>\x00-\x1f]/.test(prefs.disguiseTitle)) result.title = prefs.disguiseTitle;
+        const icon = prefs.disguiseIcon;
+        if (typeof icon === "string" && icon.length <= 12000 && (/^https?:\/\/[^\s]+$/i.test(icon) || /^data:image\/(png|jpeg|gif|webp|x-icon);base64,[a-z\d+/=]+$/i.test(icon))) result.icon = icon;
+      } catch (_) { /* invalid optional preference */ }
+    }
+    return result;
   }
 
   /**
@@ -237,7 +247,7 @@
     write(KEYS.cloakTitle, chosen.title);
     write(KEYS.cloakIcon, chosen.icon);
     write(KEYS.profile, key);
-    log("debug", `cloak applied: ${key}`, { title: chosen.title });
+    log("debug", `cloak applied: ${key}`);
     return chosen;
   }
 
@@ -602,7 +612,7 @@ ${extraCss || ""}
     }
 
     log("info", "about:blank opened", { cloak: disguise });
-    global.location.replace("https://classroom.google.com/");
+    global.location.replace(targetUrl());
     return true;
   }
 
@@ -612,6 +622,31 @@ ${extraCss || ""}
    *
    * @returns {boolean} whether the redirect ran
    */
+  let autoPending = false, autoGesture = false, gestureArmed = false;
+  let gestureFn = null, gestureTargets = [];
+  const GESTURE_TYPES = ["click", "pointerdown", "keydown"];
+  function listenOn(target) {
+    if (!target || !target.addEventListener || !gestureFn) return;
+    GESTURE_TYPES.forEach((type) => {
+      try {
+        target.addEventListener(type, gestureFn, { capture: true });
+        gestureTargets.push([target, type]);
+      } catch (_) { /* odd embeddings */ }
+    });
+  }
+  function stopGestures() {
+    gestureTargets.forEach(([target, type]) => {
+      try { target.removeEventListener(type, gestureFn, { capture: true }); } catch (_) { /* gone */ }
+    });
+    gestureTargets = [];
+    gestureArmed = false;
+  }
+  function attachFrame(frame) {
+    if (!gestureArmed) return;
+    try {
+      if (frame && frame.contentWindow) listenOn(frame.contentWindow);
+    } catch (_) { /* cross-origin frame: ignore */ }
+  }
   function autoAboutBlank() {
     if (global.self !== global.top) return false;
     if (read("graip_autoAB", "no") !== "yes") return false;
@@ -620,9 +655,51 @@ ${extraCss || ""}
       return false;
     }
 
+    if (global.document && !autoGesture) {
+      if (!autoPending) {
+        autoPending = true;
+        stopGestures();
+        // CR-15: the listeners are not "once". A blocked popup leaves them armed for the next gesture;
+        // they come off only after the window opens.
+        gestureFn = () => {
+          autoGesture = true;
+          autoPending = false;
+          if (autoAboutBlank()) stopGestures();
+        };
+        gestureArmed = true;
+        // A click inside #contentFrame or a viewframe never reaches the shell
+        // document, so any first pointer or key gesture counts.
+        listenOn(global.document);
+        listenOn(global);
+        // A click inside #contentFrame or a viewframe may not reach the shell
+        // document; if the frame is same-origin, listen inside it too.
+        // m4-7: re-attach on each frame load so the listener survives navigation.
+        try {
+          const frame = global.document.querySelector("#contentFrame");
+          attachFrame(frame);
+          if (frame) {
+            frame.addEventListener("load", () => attachFrame(frame), { once: false });
+          }
+          global.document.querySelectorAll(".viewframe").forEach(attachFrame);
+          // m5-7: catch viewframes created later via a delegated load listener.
+          if (global.document.addEventListener) {
+            global.document.addEventListener("load", (loadEvent) => {
+              const el = loadEvent.target;
+              if (el && el.classList && el.classList.contains("viewframe")) attachFrame(el);
+            }, true);
+          }
+        } catch (_) { /* cross-origin frame: ignore */ }
+      }
+      return false;
+    }
+
     const win = global.open("about:blank", "_blank");
     if (!win) {
+      // The popup was blocked: allow the next gesture to try again instead of
+      // giving up for the rest of the tab's lifetime.
       log("warn", "auto about:blank blocked by the popup blocker");
+      autoGesture = false;
+      autoPending = false;
       return false;
     }
 
@@ -641,7 +718,7 @@ ${extraCss || ""}
       win.opener = null;
       if (global.sessionStorage) global.sessionStorage.setItem("graip_abOpened", "1");
       log("info", "auto about:blank opened", { cloak });
-      global.location.replace("https://classroom.google.com/");
+      global.location.replace(targetUrl());
       return true;
     } catch (error) {
       log("error", "auto about:blank failed", error);
@@ -684,6 +761,7 @@ ${extraCss || ""}
     clearReturnPoint,
     installPanicKey,
     autoAboutBlank,
+    resetAutoGesture: () => { autoGesture = false; autoPending = false; },
     isCloaked,
     decoyUrl,
     openAboutBlank,

@@ -106,7 +106,7 @@ test("homepage top bar opens the built-in movie browser", () => {
 
   assert.match(
     source,
-    /<a onclick="navTo\('movies'\)" href="#" data-page="movies">/,
+    /<a onclick="navTo\('movies'\)" href="#" data-page="movies" aria-label="Movies">/,
     "the Movies tab must navigate to the built-in movies page"
   );
   assert.doesNotMatch(
@@ -260,17 +260,34 @@ test("the shell document head is well formed and does not load anything twice", 
   }
 });
 
-test("the release version is 2.1.0 \"juice\" everywhere it is written", () => {
+test("shipped docs keep removed Wisp references out", () => {
+  const banned = [["docs", "research"].join("/"), ["supplied", "research"].join(" "), ["Lunar", "on"].join("")];
+  for (const file of ["README.md", "AGENTS.md", "index.html"]) {
+    const text = read(file).toLowerCase();
+    for (const term of banned) {
+      assert.equal(text.includes(term.toLowerCase()), false, `${file} must not mention ${term}`);
+    }
+  }
+});
+
+test("the release version is v3 'roots' everywhere the shell writes it", () => {
   const home = read("index.html");
 
   // one stamp drives the update toast, two places show it to a human
   assert.match(
     home,
-    /<graipattr version="s2\.1\.0"><\/graipattr>/,
-    "the site version stamp must be s2.1.0"
+    /<graipattr version="s3\.0\.0"><\/graipattr>/,
+    "the site version stamp must be s3.0.0"
   );
-  assert.match(home, /v2\.1\.0 (?:&ldquo;|“)juice(?:&rdquo;|”)<\/a>/, "the settings footer shows the release");
-  assert.match(home, /What's New in v2\.1\.0 (?:&ldquo;|“)juice(?:&rdquo;|”)/, "the Updates panel names it");
+  assert.match(home, /v3 'roots'<\/a>/, "the settings footer shows the release");
+  assert.match(home, /What's New in v3 'roots'/, "the Updates panel names it");
+  // The version ID uses straight single quotes only: no curly quotes, no &quot;, no double quotes.
+  assert.doesNotMatch(home, /v3 (?:&ldquo;|&rdquo;|&quot;|“|”|")roots/, "no curly or double-quoted version in index.html");
+  const wiredLog = read("assets/js/log.js");
+  assert.ok(wiredLog.includes("const APP_VERSION = \"v3 'roots'\";"), "log.js APP_VERSION is v3 'roots'");
+  assert.doesNotMatch(wiredLog, /v3 (?:\\"|&quot;|“|”|")roots/, "no double-quoted version in log.js");
+  const wiredAgents = read("AGENTS.md");
+  assert.doesNotMatch(wiredAgents, /v3 (?:\\"|&quot;|&ldquo;|&rdquo;|“|”|")roots/, "no curly or double-quoted version in AGENTS.md");
   assert.match(
     home,
     /<h2>What's New in v2\.1\.0 &ldquo;juice&rdquo;<\/h2>\s*<p class="update-date">Introduced 2026-11-01\.<\/p>/,
@@ -296,7 +313,6 @@ test("the release version is 2.1.0 \"juice\" everywhere it is written", () => {
     "Support logs",
     "Offline shell",
     "Wisp routes",
-    "Research archive",
     "Dated releases",
     "Homepage branding",
     "Graip favicon (PR #10)",
@@ -310,7 +326,7 @@ test("the release version is 2.1.0 \"juice\" everywhere it is written", () => {
     assert.ok(changelog.includes(url), `README changelog does not link PR #${number}`);
     assert.ok(updates.includes(url), `Settings Updates does not link PR #${number}`);
   }
-  assert.ok(updates.includes("C2-associated Lunaron"), "Settings Updates includes the Wisp-source exclusion note");
+  assert.ok(updates.includes("Each route must pass a valid binary Wisp v1 CONTINUE frame on stream 0"), "Settings Updates states the Wisp handshake rule");
 
   const previousReleaseStart = readme.indexOf('### v2.0.0 "juice"');
   const previousReleaseEnd = readme.indexOf("## Credits", previousReleaseStart);
@@ -383,7 +399,7 @@ test("the release version is 2.1.0 \"juice\" everywhere it is written", () => {
 
   // the shell cache name carries the release so a new build retires the old one
   const worker = read("sw.js");
-  assert.match(worker, /const SHELL_CACHE = "graip-shell-v12";/);
+  assert.match(worker, /const SHELL_CACHE = "graip-shell-v20";/);
   assert.match(worker, /"\/assets\/img\/fav\.png"/);
   assert.match(worker, /"\/assets\/img\/fav\.svg"/);
   assert.match(worker, /"\/assets\/img\/fav\.png\?v=12"/);

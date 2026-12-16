@@ -13,6 +13,8 @@ const source = fs.readFileSync(
 const goStart = source.indexOf("async function go(");
 const goEnd = source.indexOf("function setTabError(", goStart);
 const goSource = source.slice(goStart, goEnd);
+const helperStart = source.indexOf("const GRAIP_NOT_FOUND_TITLE");
+const helperSource = source.slice(helperStart, source.indexOf("/** GraipWisp points", helperStart));
 
 function createHarness() {
   const calls = [];
@@ -67,6 +69,7 @@ function createHarness() {
       var serviceWorkerReady = Promise.resolve();
       var ensureTransport = async () => "wss://phantom.lol/wisp/";
       var initScramjetController = async () => ({});
+      var waitForServiceWorkerControl = async () => ({});
       var isUltravioletBackend = () => false;
       var scramjetFrameFor = async (tabId) => ({ go: (target) => calls.push({ kind: "navigate", tabId, target }) });
       var setTabError = (message, tabId) => calls.push({ kind: "error", message, tabId });
@@ -81,6 +84,7 @@ function createHarness() {
       };
       var saveTabSession = () => {};
       var updateUrlFromIframe = (frame, tabId) => calls.push({ kind: "url-update", tabId });
+      ${helperSource}
       ${goSource}
       globalThis.testGo = go;
       globalThis.testState = { calls, titleNodes, frames, searchbar, favorites };

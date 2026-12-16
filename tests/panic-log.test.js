@@ -111,7 +111,7 @@ test("ui_clicks_are_logged_without_destinations_or_keyboard_events", () => {
   const { log } = loadLog({ document: doc });
   const target = {
     tagName: "A", textContent: "Open site", href: "https://visited.example/path",
-    closest: () => target, getAttribute: () => null,
+    closest: (sel) => (sel === "[data-log-private]" ? null : target), getAttribute: () => null,
   };
   listeners.click({ target });
   const entry = log.entries().find((item) => item.category === "ui");
@@ -174,13 +174,13 @@ test("log_exports_valid_json_and_readeable_text", () => {
 
   const parsed = JSON.parse(log.exportJSON());
   assert.equal(parsed.app, "graip");
-  assert.equal(parsed.appVersion, 'v2.1.0 "juice"');
+  assert.equal(parsed.appVersion, "v3 'roots'");
   assert.ok(parsed.entries.length >= 1);
   assert.equal(parsed.entries.at(-1).message, "hello");
 
   const text = log.exportText();
   assert.ok(text.startsWith("graip debug log"));
-  assert.match(text, /graip version: v2\.1\.0 "juice"/);
+  assert.match(text, /graip version: v3 'roots'/);
   assert.match(text, /\[INFO\] \(app\) hello/);
 });
 
@@ -215,7 +215,11 @@ test("log_clears_and_persists_through_storage", async () => {
   // clearing keeps exactly one entry: the "log cleared" note itself
   assert.equal(log.entries().length, 1);
   assert.equal(log.entries()[0].message, "log cleared");
-  assert.equal(localStorage.getItem("graip_debugLog"), null);
+  const clearedRaw = localStorage.getItem("graip_debugLog");
+  assert.ok(clearedRaw, "clear writes an empty buffer with a clear generation");
+  const cleared = JSON.parse(clearedRaw);
+  assert.equal(cleared.entries.length, 0);
+  assert.ok(cleared.clearGen >= 1, "clear stamps the new generation (CR-34)");
 });
 
 test("every_first_party_page_captures_errors", () => {
@@ -770,7 +774,7 @@ const browserSource = read("assets/js/browserfunctions.js");
 
 function loadBrowserHelpers(sessionSeed) {
   const start = browserSource.indexOf("const TAB_STORAGE_PREFIX");
-  const end = browserSource.indexOf("function nav(i) {");
+  const end = browserSource.indexOf("function tabForNav(tabId) {");
   const omniboxStart = browserSource.indexOf("function resolveOmniboxInput");
   const omniboxEnd = browserSource.indexOf("function b() {", omniboxStart);
 
@@ -798,6 +802,7 @@ function loadBrowserHelpers(sessionSeed) {
     scramjetFrames: new Map(),
     scramjetFrameFor: async () => ({ go() {} }),
     aTab: 0,
+    switchedByKeyboard: false,
     tabCounter: 1,
     bTabs: [],
     go: () => {},
